@@ -1,0 +1,356 @@
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse
+from contextlib import asynccontextmanager
+from pydantic import BaseModel
+from typing import Optional, List
+import logging
+import sys
+import os
+from datetime import datetime
+import asyncio
+import traceback
+
+from services.video_generator import VideoGenerator
+from services.supabase_client import supabase_client
+from services.youtube_uploader import YouTubeUploader
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    stream=sys.stdout
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifecycle management."""
+    logger.info("🚀 Hindi YouTube Shorts Generator starting up...")
+    # Create temp directory if it doesn't exist
+    os.makedirs("/app/backend/temp", exist_ok=True)
+    yield
+    logger.info("Shutting down...")
+
+
+app = FastAPI(
+    title="Hindi YouTube Shorts Generator API",
+    description="Automated Hindi video generation for YouTube Shorts",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# CORS Configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # In production, specify your frontend URL
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize services
+video_generator = VideoGenerator()
+youtube_uploader = YouTubeUploader()
+
+
+# Pydantic Models
+class VideoRequest(BaseModel):
+    topic: str
+
+
+class VideoResponse(BaseModel):
+    id: str
+    topic: str
+    status: str
+    message: str
+    created_at: str
+
+
+class VideoStatus(BaseModel):
+    id: str
+    topic: str
+    status: str
+    script_hindi: Optional[str] = None
+    video_url: Optional[str] = None
+    youtube_url: Optional[str] = None
+    error: Optional[str] = None
+    created_at: str
+    updated_at: str
+
+
+# Health check endpoint
+@app.get("/")
+async def root():
+    return {
+        "message": "Hindi YouTube Shorts Generator API",
+        "status": "running",
+        "version": "1.0.0"
+    }
+
+
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "healthy",
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
+
+# Video Generation Endpoints
+@app.post("/api/generate-video", response_model=VideoResponse)
+async def generate_video(
+    request: VideoRequest,
+    background_tasks: BackgroundTasks
+):
+    """
+    Generate a Hindi YouTube Short from a topic.
+    
+    Process:
+    1. Generate script with Gemini 2.0 Flash
+    2. Generate voiceover with ElevenLabs (Prem voice)
+    3. Generate 6x 5-second videos with fal.ai Luma Dream Machine
+    4. Assemble final video with Creatomate (Hindi captions + watermark)
+    5. Save to /temp folder
+    6. Store metadata in Supabase
+    """
+    try:
+        logger.info(f"📝 Received video generation request for topic: {request.topic}")
+        
+        # Create initial record in Supabase
+        video_data = {
+            "topic": request.topic,
+            "status": "processing",
+            "created_at": datetime.utcnow().isoformat(),
+            "updated_at": datetime.utcnow().isoformat()
+        }
+        
+        result = await supabase_client.create_video(video_data)
+        video_id = result["id"]
+        
+        logger.info(f"✅ Created video record with ID: {video_id}")
+        
+        # Start video generation in background
+        background_tasks.add_task(
+            generate_video_pipeline,
+            video_id,
+            request.topic
+        )
+        
+        return VideoResponse(
+            id=video_id,
+            topic=request.topic,
+            status="processing",
+            message="Video generation started. Check status at /api/videos/{id}",
+            created_at=video_data["created_at"]
+        )
+        
+    except Exception as e:
+        logger.error(f"❌ Error creating video request: {e}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to create video request: {str(e)}"
+        )
+
+
+async def generate_video_pipeline(video_id: str, topic: str):
+    """
+    Background task for complete video generation pipeline.
+    """
+    try:
+        logger.info(f"🎬 Starting video generation pipeline for ID: {video_id}")
+        
+        # Generate the complete video
+        result = await video_generator.generate_complete_video(video_id, topic)
+        
+        if result["success"]:
+            # Update Supabase with completion
+            await supabase_client.update_video(video_id, {
+                "status": "completed",
+                "script_hindi": result.get("script"),
+                "video_url": result.get("video_url"),
+                "updated_at": datetime.utcnow().isoformat()
+            })
+            logger.info(f"✅ Video generation completed for ID: {video_id}")
+        else:
+            # Update with error
+            await supabase_client.update_video(video_id, {
+                "status": "failed",
+                "error": result.get("error"),
+                "updated_at": datetime.utcnow().isoformat()
+            })
+            logger.error(f"❌ Video generation failed for ID: {video_id}: {result.get('error')}")
+            
+    except Exception as e:
+        logger.error(f"❌ Pipeline error for video {video_id}: {e}")
+        logger.error(traceback.format_exc())
+        try:
+            await supabase_client.update_video(video_id, {
+                "status": "failed",
+                "error": str(e),
+                "updated_at": datetime.utcnow().isoformat()
+            })
+        except Exception as update_error:
+            logger.error(f"Failed to update error status: {update_error}")
+
+
+@app.get("/api/videos", response_model=List[VideoStatus])
+async def list_videos():
+    """
+    List all generated videos.
+    """
+    try:
+        videos = await supabase_client.list_videos()
+        return videos
+    except Exception as e:
+        logger.error(f"Error listing videos: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to list videos: {str(e)}"
+        )
+
+
+@app.get("/api/videos/{video_id}", response_model=VideoStatus)
+async def get_video(video_id: str):
+    """
+    Get a specific video by ID.
+    """
+    try:
+        video = await supabase_client.get_video(video_id)
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found")
+        return video
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting video: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to get video: {str(e)}"
+        )
+
+
+# YouTube OAuth and Upload Endpoints
+@app.get("/auth/google")
+async def google_auth():
+    """
+    Redirect user to Google OAuth consent screen.
+    """
+    try:
+        auth_url = youtube_uploader.get_auth_url()
+        return RedirectResponse(url=auth_url)
+    except Exception as e:
+        logger.error(f"Error getting auth URL: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to get auth URL: {str(e)}"
+        )
+
+
+@app.get("/callback")
+async def oauth_callback(code: str, state: Optional[str] = None):
+    """
+    Handle OAuth callback from Google.
+    """
+    try:
+        credentials = youtube_uploader.exchange_code_for_tokens(code)
+        # Store credentials in Supabase
+        await supabase_client.store_youtube_credentials(credentials)
+        
+        # Redirect to frontend with success message
+        return RedirectResponse(
+            url=f"{os.getenv('NEXT_PUBLIC_BASE_URL')}/dashboard?auth=success"
+        )
+    except Exception as e:
+        logger.error(f"OAuth callback error: {e}")
+        return RedirectResponse(
+            url=f"{os.getenv('NEXT_PUBLIC_BASE_URL')}/dashboard?auth=error&message={str(e)}"
+        )
+
+
+@app.post("/api/youtube/upload")
+async def upload_to_youtube(
+    video_id: str,
+    background_tasks: BackgroundTasks
+):
+    """
+    Upload a video to YouTube as a Short.
+    """
+    try:
+        # Get video from Supabase
+        video = await supabase_client.get_video(video_id)
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found")
+        
+        if video["status"] != "completed":
+            raise HTTPException(
+                status_code=400,
+                detail="Video must be completed before uploading"
+            )
+        
+        # Start upload in background
+        background_tasks.add_task(
+            upload_video_to_youtube,
+            video_id,
+            video
+        )
+        
+        return {
+            "message": "YouTube upload started",
+            "video_id": video_id
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error starting YouTube upload: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start upload: {str(e)}"
+        )
+
+
+async def upload_video_to_youtube(video_id: str, video: dict):
+    """
+    Background task for YouTube upload.
+    """
+    try:
+        logger.info(f"📤 Starting YouTube upload for video: {video_id}")
+        
+        # Get stored credentials
+        credentials = await supabase_client.get_youtube_credentials()
+        if not credentials:
+            raise Exception("No YouTube credentials found. Please authenticate first.")
+        
+        # Upload to YouTube
+        youtube_url = await youtube_uploader.upload_video(
+            video_path=video["video_url"],
+            title=f"Amazing Facts: {video['topic'][:50]}",
+            description=f"Hindi video about {video['topic']}\n\n⚠️ This video is AI-Generated / एआई-निर्मित",
+            credentials=credentials
+        )
+        
+        # Update Supabase with YouTube URL
+        await supabase_client.update_video(video_id, {
+            "youtube_url": youtube_url,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        logger.info(f"✅ YouTube upload completed: {youtube_url}")
+        
+    except Exception as e:
+        logger.error(f"❌ YouTube upload failed for video {video_id}: {e}")
+        logger.error(traceback.format_exc())
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )
