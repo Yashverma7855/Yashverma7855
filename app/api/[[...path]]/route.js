@@ -71,7 +71,7 @@ async function handleRoute(request, { params }) {
     // Status endpoints - GET /api/status
     if (route === '/status' && method === 'GET') {
       const statusChecks = await db.collection('status_checks')
-        .find({})
+        .find({}, { projection: { id: 1, client_name: 1, timestamp: 1 } })
         .limit(1000)
         .toArray()
 
