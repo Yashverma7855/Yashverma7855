@@ -19,15 +19,19 @@ class ScriptGenerator:
         genai.configure(api_key=api_key)
         # Try available models in order of preference
         try:
-            self.model = genai.GenerativeModel('gemini-2.0-flash')
-            logger.info("✅ Gemini 2.0 Flash initialized")
+            self.model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            logger.info("✅ Gemini 3.1 Flash Lite initialized")
         except:
             try:
-                self.model = genai.GenerativeModel('gemini-1.5-flash')
-                logger.info("✅ Gemini 1.5 Flash initialized (fallback)")
+                self.model = genai.GenerativeModel('gemini-2.5-flash')
+                logger.info("✅ Gemini 2.5 Flash initialized (fallback)")
             except:
-                self.model = genai.GenerativeModel('gemini-pro')
-                logger.info("✅ Gemini Pro initialized (fallback)")
+                try:
+                    self.model = genai.GenerativeModel('gemini-flash-latest')
+                    logger.info("✅ Gemini Flash Latest initialized (fallback)")
+                except:
+                    self.model = genai.GenerativeModel('gemini-pro-latest')
+                    logger.info("✅ Gemini Pro Latest initialized (fallback)")
     
     async def generate_script(self, topic: str) -> Dict[str, Any]:
         """
