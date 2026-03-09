@@ -17,8 +17,17 @@ class ScriptGenerator:
             raise ValueError("GEMINI_API_KEY not found in environment")
         
         genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel('gemini-2.0-flash-exp')
-        logger.info("✅ Gemini 2.0 Flash initialized")
+        # Try available models in order of preference
+        try:
+            self.model = genai.GenerativeModel('gemini-2.0-flash')
+            logger.info("✅ Gemini 2.0 Flash initialized")
+        except:
+            try:
+                self.model = genai.GenerativeModel('gemini-1.5-flash')
+                logger.info("✅ Gemini 1.5 Flash initialized (fallback)")
+            except:
+                self.model = genai.GenerativeModel('gemini-pro')
+                logger.info("✅ Gemini Pro initialized (fallback)")
     
     async def generate_script(self, topic: str) -> Dict[str, Any]:
         """
