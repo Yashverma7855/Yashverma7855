@@ -5,13 +5,27 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Loader2, Video, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Loader2, Video, CheckCircle2, AlertCircle, Lightbulb } from 'lucide-react'
 
 export default function Dashboard() {
   const router = useRouter()
   const [topic, setTopic] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+
+  const topicSuggestions = [
+    "How precision grinding wheels are manufactured in Uttarakhand India",
+    "5 types of grinding wheels and their industrial applications",
+    "Safety tips for using industrial grinding wheels in factories",
+    "Quality testing methods for grinding wheels before purchase",
+    "Make in India success story - Uttarakhand grinding wheel industry",
+    "Different abrasive materials used in grinding wheel manufacturing",
+    "How to choose the right grinding wheel for your machine",
+    "Grinding wheel specifications and markings explained",
+    "Custom grinding wheels for automotive industry in India",
+    "Advanced technology in modern grinding wheel production"
+  ]
 
   const handleGenerate = async () => {
     if (!topic.trim()) {
@@ -76,9 +90,29 @@ export default function Dashboard() {
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   onKeyPress={(e) => e.key === 'Enter' && handleGenerate()}
+                  onFocus={() => setShowSuggestions(true)}
                   className="bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-500"
                   disabled={loading}
                 />
+                
+                {/* Topic Suggestions Dropdown */}
+                {showSuggestions && !topic && (
+                  <div className="mt-2 bg-zinc-900 border border-zinc-700 rounded-lg p-2 max-h-64 overflow-y-auto">
+                    <div className="text-xs text-zinc-500 mb-2 px-2">💡 Popular Topics:</div>
+                    {topicSuggestions.map((suggestion, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          setTopic(suggestion)
+                          setShowSuggestions(false)
+                        }}
+                        className="w-full text-left px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 rounded transition-colors"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {error && (
