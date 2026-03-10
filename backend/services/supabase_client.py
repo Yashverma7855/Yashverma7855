@@ -50,6 +50,16 @@ class SupabaseClient:
             logger.error(f"Error getting video: {e}")
             raise
     
+    async def check_duplicate_topic(self, topic: str) -> List[Dict[str, Any]]:
+        """Check if a video with similar topic already exists."""
+        try:
+            # Check for exact match or very similar topics
+            result = self.client.table("videos").select("id,topic,created_at,status").ilike("topic", f"%{topic}%").limit(5).execute()
+            return result.data
+        except Exception as e:
+            logger.error(f"Error checking duplicate: {e}")
+            return []
+    
     async def list_videos(self, limit: int = 100) -> List[Dict[str, Any]]:
         """List all videos."""
         try:

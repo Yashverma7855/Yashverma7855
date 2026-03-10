@@ -108,15 +108,30 @@ async def generate_video(
     Generate a Hindi YouTube Short from a topic.
     
     Process:
-    1. Generate script with Gemini 2.0 Flash
-    2. Generate voiceover with ElevenLabs (Prem voice)
-    3. Generate 6x 5-second videos with fal.ai Luma Dream Machine
-    4. Assemble final video with Creatomate (Hindi captions + watermark)
-    5. Save to /temp folder
-    6. Store metadata in Supabase
+    1. Check for duplicate topics
+    2. Generate script with Gemini 3.1 Flash
+    3. Generate voiceover with ElevenLabs
+    4. Generate 6x 5-second videos with fal.ai Luma Ray 2
+    5. Assemble final video with MoviePy (Hindi watermark)
+    6. Auto-cleanup temporary files
+    7. Store metadata in Supabase
     """
     try:
         logger.info(f"📝 Received video generation request for topic: {request.topic}")
+        
+        # DEDUPLICATION CHECK
+        existing_videos = await supabase_client.check_duplicate_topic(request.topic)
+        if existing_videos:
+            logger.warning(f"⚠️ Duplicate topic detected: {request.topic}")
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "Duplicate topic",
+                    "message": f"A video with similar topic already exists (created on {existing_videos[0]['created_at']})",
+                    "existing_video_id": existing_videos[0]['id'],
+                    "suggestion": "Please create a unique variation of this topic"
+                }
+            )
         
         # Create initial record in Supabase
         video_data = {
@@ -146,6 +161,8 @@ async def generate_video(
             created_at=video_data["created_at"]
         )
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"❌ Error creating video request: {e}")
         logger.error(traceback.format_exc())

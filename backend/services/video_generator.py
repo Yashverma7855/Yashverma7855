@@ -90,6 +90,17 @@ class VideoGenerator:
             final_video_path = assembly_result["video_path"]
             logger.info(f"✅ Final video assembled: {final_video_path}")
             
+            # AUTO-CLEANUP: Delete temporary clip files to save space
+            logger.info("🧹 Cleaning up temporary files...")
+            try:
+                for clip_path in video_clips:
+                    if os.path.exists(clip_path):
+                        os.remove(clip_path)
+                        logger.info(f"Deleted: {clip_path}")
+                logger.info("✅ Cleanup complete")
+            except Exception as cleanup_error:
+                logger.warning(f"⚠️ Cleanup warning: {cleanup_error}")
+            
             return {
                 "success": True,
                 "video_url": final_video_path,
