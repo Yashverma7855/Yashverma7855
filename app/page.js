@@ -16,15 +16,15 @@ export default function Dashboard() {
 
   const topicSuggestions = [
     "How precision grinding wheels are manufactured in Uttarakhand India",
-    "5 types of grinding wheels and their industrial applications",
-    "Safety tips for using industrial grinding wheels in factories",
-    "Quality testing methods for grinding wheels before purchase",
-    "Make in India success story - Uttarakhand grinding wheel industry",
-    "Different abrasive materials used in grinding wheel manufacturing",
-    "How to choose the right grinding wheel for your machine",
-    "Grinding wheel specifications and markings explained",
-    "Custom grinding wheels for automotive industry in India",
-    "Advanced technology in modern grinding wheel production"
+    "Manufacturing process of banjo bolts for automotive industry",
+    "How brake pads are made in Indian factories - complete process",
+    "Production of engine pistons for automobiles in India",
+    "Manufacturing spark plugs - step by step factory tour",
+    "How clutch plates are manufactured for heavy vehicles",
+    "Ball bearing production process in Indian automobile industry",
+    "Making of shock absorbers for cars and trucks in India",
+    "Automobile suspension springs manufacturing process explained",
+    "How fuel injectors are made for modern engines"
   ]
 
   const handleGenerate = async () => {
@@ -37,7 +37,8 @@ export default function Dashboard() {
     setError('')
 
     try {
-      const response = await fetch('http://localhost:8001/api/generate-video', {
+      // Use Next.js API proxy to avoid CORS issues
+      const response = await fetch('/api/generate-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic: topic.trim() })

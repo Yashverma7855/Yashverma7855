@@ -18,7 +18,7 @@ export default function Gallery() {
 
   const fetchVideos = async () => {
     try {
-      const response = await fetch('http://localhost:8001/api/videos')
+      const response = await fetch('/api/videos')
       if (!response.ok) throw new Error('Failed to fetch videos')
       const data = await response.json()
       setVideos(data)
