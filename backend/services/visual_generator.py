@@ -76,14 +76,14 @@ class VisualGenerator:
         try:
             logger.info(f"🎬 Generating clip {index + 1}: {prompt[:50]}...")
             
-            # Submit to fal.ai Luma Dream Machine
+            # Submit to fal.ai Luma Dream Machine Ray 2 (updated endpoint)
             # Using text-to-video endpoint
             result = await asyncio.to_thread(
                 fal_client.subscribe,
-                "fal-ai/luma-dream-machine",
+                "fal-ai/luma-dream-machine/ray-2",
                 arguments={
                     "prompt": f"Cinematic 5-second video: {prompt}. Professional industrial cinematography, high quality, smooth motion.",
-                    "loop": False
+                    "mode": "flex_1"
                 },
                 with_logs=True,
                 on_queue_update=lambda update: self._log_queue_update(update, index)

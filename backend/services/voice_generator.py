@@ -1,72 +1,70 @@
 import os
 import logging
 from typing import Dict, Any
-from google.cloud import texttospeech
+from elevenlabs import ElevenLabs, VoiceSettings
 import aiofiles
 
 logger = logging.getLogger(__name__)
 
 
 class VoiceGenerator:
-    """Generate Hindi voiceover using Google Cloud Text-to-Speech."""
+    """Generate Hindi voiceover using ElevenLabs with paid subscription."""
     
     def __init__(self):
-        # Google Cloud TTS uses Application Default Credentials
-        # No API key needed - uses service account or environment credentials
-        self.client = texttospeech.TextToSpeechClient()
+        api_key = os.getenv("ELEVENLABS_API_KEY")
+        if not api_key:
+            raise ValueError("ELEVENLABS_API_KEY not found in environment")
+        
+        self.client = ElevenLabs(api_key=api_key)
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
-        logger.info("✅ Google Cloud Text-to-Speech client initialized")
+        logger.info("✅ ElevenLabs client initialized with PAID subscription")
     
     async def generate_voiceover(self, text: str, video_id: str) -> Dict[str, Any]:
         """
-        Generate high-quality Hindi MP3 voiceover using Google Cloud TTS.
+        Generate high-bitrate Hindi MP3 voiceover with ElevenLabs paid plan.
         
-        Uses WaveNet voices for natural-sounding speech.
+        Uses multilingual voices that support Hindi.
         """
         try:
-            logger.info("🎙️ Generating voiceover with Google Cloud TTS...")
+            logger.info("🎙️ Generating voiceover with ElevenLabs (PAID)...")
             
-            # Prepare the synthesis input
-            synthesis_input = texttospeech.SynthesisInput(text=text)
+            # Use a multilingual voice that supports Hindi
+            # Adam is a multilingual voice that works well with Hindi
+            voice_id = "pNInz6obpgDQGcFmaJgB"  # Adam - multilingual
             
-            # Configure voice parameters for Hindi
-            # Using Wavenet voice for high quality
-            voice = texttospeech.VoiceSelectionParams(
-                language_code="hi-IN",  # Hindi (India)
-                name="hi-IN-Wavenet-A",  # Female Wavenet voice
-                ssml_gender=texttospeech.SsmlVoiceGender.FEMALE
+            logger.info(f"Using voice ID: {voice_id} for Hindi text")
+            
+            # Generate audio with high quality settings
+            audio_generator = self.client.text_to_speech.convert(
+                text=text,
+                voice_id=voice_id,
+                model_id="eleven_multilingual_v2",
+                voice_settings=VoiceSettings(
+                    stability=0.5,
+                    similarity_boost=0.75,
+                    style=0.0,
+                    use_speaker_boost=True
+                ),
+                output_format="mp3_44100_128"  # High bitrate for quality
             )
             
-            # Configure audio output - optimized for YouTube
-            audio_config = texttospeech.AudioConfig(
-                audio_encoding=texttospeech.AudioEncoding.MP3,
-                sample_rate_hertz=48000,  # 48kHz for YouTube quality
-                speaking_rate=1.0,  # Normal speaking rate
-                pitch=0.0,  # Normal pitch
-                volume_gain_db=0.0  # Normal volume
-            )
-            
-            logger.info(f"Synthesizing Hindi text ({len(text)} characters)...")
-            
-            # Call the Text-to-Speech API
-            response = self.client.synthesize_speech(
-                input=synthesis_input,
-                voice=voice,
-                audio_config=audio_config
-            )
+            # Collect audio data
+            audio_data = b""
+            for chunk in audio_generator:
+                audio_data += chunk
             
             # Save to file
             output_path = os.path.join(self.temp_dir, f"{video_id}_voiceover.mp3")
             async with aiofiles.open(output_path, 'wb') as f:
-                await f.write(response.audio_content)
+                await f.write(audio_data)
             
-            logger.info(f"✅ Voiceover saved: {output_path} ({len(response.audio_content)} bytes)")
+            logger.info(f"✅ Voiceover saved: {output_path} ({len(audio_data)} bytes)")
             
             return {
                 "success": True,
                 "file_path": output_path,
-                "size_bytes": len(response.audio_content)
+                "size_bytes": len(audio_data)
             }
             
         except Exception as e:
