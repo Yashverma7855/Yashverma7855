@@ -44,9 +44,9 @@
 - [x] Google OAuth credentials configured
 
 #### ✅ Production URLs
-- [x] `NEXT_PUBLIC_BASE_URL`: https://glassmorphic-creator.preview.emergentagent.com
-- [x] `NEXT_PUBLIC_FASTAPI_URL`: https://glassmorphic-creator.preview.emergentagent.com
-- [x] `GOOGLE_REDIRECT_URI`: https://glassmorphic-creator.preview.emergentagent.com/callback
+- [x] `NEXT_PUBLIC_BASE_URL`: https://hindi-shorts-gen.preview.emergentagent.com
+- [x] `NEXT_PUBLIC_FASTAPI_URL`: https://hindi-shorts-gen.preview.emergentagent.com
+- [x] `GOOGLE_REDIRECT_URI`: https://hindi-shorts-gen.preview.emergentagent.com/callback
 
 ### Critical Setup Required (User Action)
 
@@ -68,7 +68,7 @@
    - Navigate to APIs & Services > Credentials
    - Edit OAuth 2.0 Client ID: `123045176055-qncq8cfu8of90ithgggt8dn37in3qjjq`
    - Add authorized redirect URI:
-     - `https://glassmorphic-creator.preview.emergentagent.com/callback`
+     - `https://hindi-shorts-gen.preview.emergentagent.com/callback`
    - Save changes
 
 ### Architecture

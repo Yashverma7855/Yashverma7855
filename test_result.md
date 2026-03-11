@@ -165,6 +165,48 @@ backend:
           agent: "testing"
           comment: "✅ Supabase integration verified: Database contains 11 video records with proper schema (id, topic, status, script_hindi, video_url, youtube_url, error, created_at, updated_at). All CRUD operations working correctly through FastAPI endpoints. Duplicate detection functioning properly."
 
+  - task: "Video Delete Endpoint"
+    implemented: true
+    working: true
+    file: "backend/main.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "DELETE /api/videos/{video_id} endpoint. Deletes DB record + temp files. Tested manually."
+        - working: true
+          agent: "testing"
+          comment: "✅ DELETE endpoint fully tested: DELETE /api/videos/{id} correctly deletes videos and returns success message, DELETE /api/videos/{nonexistent_id} correctly returns 404. External proxy DELETE /api/backend/videos/{id} working perfectly - successfully deleted test video via external URL and verified removal. Full create→delete→verify workflow tested successfully."
+
+  - task: "Real-time Step Tracking"
+    implemented: true
+    working: true
+    file: "backend/services/video_generator.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Uses error field with step: prefix during processing. Frontend reads this for real-time progress."
+        - working: true
+          agent: "testing"
+          comment: "✅ Real-time step tracking verified: Database contains videos with step tracking in error field (e.g., 'step:script', 'step:voiceover', 'step:video_clips'). System properly tracks current pipeline step during video generation process. Supabase integration correctly storing and updating step information in real-time."
+
+  - task: "Stale Video Cleanup & Speed Optimizations"
+    implemented: true
+    working: true
+    file: "backend/main.py, backend/services/video_assembler.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Cleanup: Marks stuck processing videos >15min as failed on startup. Speed: ultrafast preset, 24fps, 2 threads, 5-min timeout."
+
 frontend:
   - task: "Glassmorphic Dashboard UI"
     implemented: true
@@ -224,7 +266,8 @@ test_plan:
   current_focus:
     - "FastAPI Health & Videos Endpoint"
     - "API Proxy Routes (Next.js to FastAPI)"
-    - "Supabase Database Integration"
+    - "Video Delete Endpoint"
+    - "Real-time Step Tracking"
     - "Video Generation Pipeline with Exponential Backoff"
   stuck_tasks: []
   test_all: false
@@ -235,3 +278,7 @@ agent_communication:
       message: "Implemented Phase 1 (Glassmorphic UI) and Phase 2 (Backend Hardening). Please test the backend endpoints: 1) GET /api/videos should return list of videos, 2) GET /api/videos/{id} should return single video, 3) POST /api/generate-video should accept {topic: string} and start generation, 4) GET /health should return healthy. FastAPI runs on http://localhost:8001. The Next.js proxy routes at /api/videos, /api/videos/[id], and /api/generate-video should proxy to FastAPI correctly. Test via both direct FastAPI calls and through Next.js proxy."
     - agent: "testing"
       message: "Completed comprehensive backend API testing. FastAPI endpoints working correctly: health check (✅), list videos returning 11 records (✅), get video by ID (✅), 404 handling (✅), video generation initiation (✅), validation (✅). Next.js proxy routes working correctly: list videos (✅), get video by ID (✅). All core backend functionality verified. Database contains 11 existing videos, duplicate detection working, video generation pipeline starts correctly. Backend APIs are production-ready."
+    - agent: "main"
+      message: "Major update: 1) Added DELETE /api/videos/{video_id} endpoint for video deletion (deletes DB record + temp files), 2) Added real-time step tracking (using error field with step: prefix during processing), 3) Speed optimized video assembly (ultrafast preset, 24fps, 2 threads), 4) Added stale video cleanup on startup (marks processing videos >15min as failed), 5) Added assembly timeout (5 min max), 6) Frontend: Added delete button with confirmation modal to gallery cards, tracking page now reads real backend step from error field. Please test: DELETE endpoint, step tracking behavior, list videos, get video by ID, generate-video initiation."
+    - agent: "testing"
+      message: "✅ COMPREHENSIVE BACKEND TESTING COMPLETE: All FastAPI endpoints tested successfully - GET /health (✅ returns {'status': 'healthy'}), GET /api/videos (✅ returns 34+ videos from Supabase PostgreSQL), GET /api/videos/{id} (✅ single video retrieval), GET /api/videos/{bad_id} (✅ 404 handling), POST /api/generate-video with topic (✅ creates processing record), POST /api/generate-video without topic (✅ 422 validation), DELETE /api/videos/{id} (✅ full create→delete→verify workflow), DELETE nonexistent (✅ 404). EXTERNAL PROXY ROUTES WORKING: GET /api/backend/videos (✅ proxy to FastAPI), GET /api/backend/videos/{id} (✅ proxy single video), DELETE /api/backend/videos/{id} (✅ proxy delete method). Real-time step tracking verified in database. All 8 core requirements from review request passing. Backend production-ready."

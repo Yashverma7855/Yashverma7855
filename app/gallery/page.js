@@ -10,7 +10,7 @@ import {
   Play, Pause, Calendar, TrendingUp, DollarSign, Youtube, Home,
   RefreshCw, Film, Zap, LayoutGrid, Settings, XCircle,
   ExternalLink, AlertTriangle, Clock, CheckCircle2,
-  X, Volume2, VolumeX, Maximize, Download, FileText
+  X, Volume2, VolumeX, Download, FileText, Trash2
 } from 'lucide-react'
 
 // ═══════════════════════════════════════════════════════
@@ -110,6 +110,72 @@ function VideoThumbnail({ videoUrl, status, onClick }) {
 }
 
 // ═══════════════════════════════════════════════════════
+// Delete Confirmation Modal
+// ═══════════════════════════════════════════════════════
+function DeleteConfirmModal({ video, onConfirm, onCancel, deleting }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <motion.div
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        className="glass-card rounded-2xl p-6 max-w-md w-full mx-4 border border-red-500/20"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="text-center">
+          <div className="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4">
+            <Trash2 className="w-7 h-7 text-red-400" />
+          </div>
+          <h3 className="text-lg font-bold text-white mb-2">Delete Video?</h3>
+          <p className="text-sm text-zinc-400 mb-1">
+            This will permanently delete:
+          </p>
+          <p className="text-sm text-cyan-400 font-medium mb-4 line-clamp-2">
+            "{video?.topic}"
+          </p>
+          <p className="text-xs text-zinc-500 mb-6">
+            This action cannot be undone. All associated files will be removed.
+          </p>
+          <div className="flex gap-3">
+            <Button
+              onClick={onCancel}
+              variant="outline"
+              className="flex-1 h-10 border-white/10 bg-white/5 text-white hover:bg-white/10"
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={onConfirm}
+              className="flex-1 h-10 bg-red-600 hover:bg-red-500 text-white"
+              disabled={deleting}
+            >
+              {deleting ? (
+                <>
+                  <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin mr-2" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ═══════════════════════════════════════════════════════
 // Full Video Player Modal with Audio + Subtitles
 // ═══════════════════════════════════════════════════════
 function VideoPlayerModal({ video, onClose }) {
@@ -126,7 +192,6 @@ function VideoPlayerModal({ video, onClose }) {
   const subtitleSegments = (() => {
     if (!video?.script_hindi) return []
     const script = video.script_hindi
-    // Split on sentence-ending punctuation (Hindi: |, !, ?)
     const sentences = script.split(/(?<=[।!?])\s*/).filter(s => s.trim())
     if (sentences.length === 0) return []
     
@@ -401,6 +466,8 @@ export default function Gallery() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [selectedVideo, setSelectedVideo] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     fetchVideos()
@@ -409,7 +476,10 @@ export default function Gallery() {
   // Close modal on Escape key
   useEffect(() => {
     const handleEsc = (e) => {
-      if (e.key === 'Escape') setSelectedVideo(null)
+      if (e.key === 'Escape') {
+        setSelectedVideo(null)
+        setDeleteTarget(null)
+      }
     }
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
@@ -430,6 +500,29 @@ export default function Gallery() {
     }
   }
 
+  const handleDelete = async (video) => {
+    setDeleting(true)
+    try {
+      const response = await fetch(`/api/backend/videos/${video.id}`, {
+        method: 'DELETE'
+      })
+      
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.detail || 'Failed to delete video')
+      }
+      
+      // Remove from local state
+      setVideos(prev => prev.filter(v => v.id !== video.id))
+      setDeleteTarget(null)
+    } catch (err) {
+      console.error('Error deleting video:', err)
+      alert(`Failed to delete: ${err.message}`)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const getStatusConfig = (status) => {
     switch (status) {
       case 'completed': return { color: 'text-green-400', bg: 'bg-green-400/10', border: 'border-green-400/20', glow: 'glow-green', icon: CheckCircle2, label: 'Completed' }
@@ -437,6 +530,14 @@ export default function Gallery() {
       case 'failed': return { color: 'text-red-400', bg: 'bg-red-400/10', border: 'border-red-400/20', glow: '', icon: XCircle, label: 'Failed' }
       default: return { color: 'text-zinc-400', bg: 'bg-zinc-400/10', border: 'border-zinc-400/20', glow: '', icon: Clock, label: status }
     }
+  }
+
+  // Helper: get displayable error (filter out step: prefix)
+  const getDisplayError = (video) => {
+    const error = video.error
+    if (!error) return null
+    if (error.startsWith('step:')) return null // This is step tracking, not an error
+    return error
   }
 
   const completedCount = videos.filter(v => v.status === 'completed').length
@@ -535,11 +636,13 @@ export default function Gallery() {
               <AnimatePresence>
                 {videos.map((video, idx) => {
                   const statusConfig = getStatusConfig(video.status)
+                  const displayError = getDisplayError(video)
                   return (
                     <motion.div
                       key={video.id}
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
                       transition={{ delay: idx * 0.05 }}
                     >
                       <TiltCard>
@@ -550,9 +653,21 @@ export default function Gallery() {
                               <h3 className="text-sm font-semibold text-white line-clamp-2 flex-1 leading-snug">
                                 {video.topic}
                               </h3>
-                              <Badge className={`${statusConfig.bg} ${statusConfig.color} ${statusConfig.border} border text-[10px] px-2 py-0.5 shrink-0`}>
-                                {statusConfig.label}
-                              </Badge>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <Badge className={`${statusConfig.bg} ${statusConfig.color} ${statusConfig.border} border text-[10px] px-2 py-0.5`}>
+                                  {statusConfig.label}
+                                </Badge>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setDeleteTarget(video)
+                                  }}
+                                  className="p-1.5 rounded-lg hover:bg-red-500/10 text-zinc-500 hover:text-red-400 transition-all"
+                                  title="Delete video"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
 
                             {/* Video Thumbnail - Click to open player */}
@@ -568,10 +683,25 @@ export default function Gallery() {
                               />
                             </div>
 
-                            {/* Error Display */}
-                            {video.status === 'failed' && video.error && (
+                            {/* Error Display - only show real errors, not step tracking */}
+                            {video.status === 'failed' && displayError && (
                               <div className="mb-3 p-2.5 bg-red-500/5 border border-red-500/10 rounded-lg">
-                                <p className="text-xs text-red-400/80 line-clamp-2">{video.error}</p>
+                                <p className="text-xs text-red-400/80 line-clamp-2">{displayError}</p>
+                              </div>
+                            )}
+
+                            {/* Processing step indicator */}
+                            {video.status === 'processing' && video.error && video.error.startsWith('step:') && (
+                              <div className="mb-3 p-2.5 bg-cyan-500/5 border border-cyan-500/10 rounded-lg">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-3 h-3 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
+                                  <p className="text-xs text-cyan-400/80">
+                                    {video.error === 'step:script' && 'Generating script...'}
+                                    {video.error === 'step:voiceover' && 'Creating voiceover...'}
+                                    {video.error === 'step:video_clips' && 'Generating video clips...'}
+                                    {video.error === 'step:assembly' && 'Assembling final video...'}
+                                  </p>
+                                </div>
                               </div>
                             )}
 
@@ -683,6 +813,18 @@ export default function Gallery() {
           <VideoPlayerModal
             video={selectedVideo}
             onClose={() => setSelectedVideo(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <DeleteConfirmModal
+            video={deleteTarget}
+            onConfirm={() => handleDelete(deleteTarget)}
+            onCancel={() => setDeleteTarget(null)}
+            deleting={deleting}
           />
         )}
       </AnimatePresence>

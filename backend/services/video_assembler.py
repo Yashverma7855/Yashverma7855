@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 
 class VideoAssembler:
-    """Assemble final video using MoviePy 2.x with Graceful Degradation support."""
+    """Assemble final video using MoviePy 2.x with Graceful Degradation and speed optimizations."""
     
     def __init__(self):
         self.temp_dir = "/app/backend/temp"
@@ -23,8 +23,8 @@ class VideoAssembler:
         topic: str
     ) -> Dict[str, Any]:
         """
-        Assemble final 60-second video with Graceful Degradation.
-        If fewer clips than expected, duplicate existing clips to fill duration.
+        Assemble final video with Graceful Degradation.
+        Uses 'ultrafast' preset for maximum speed in container environments.
         """
         try:
             logger.info(f"🎬 Assembling final video with {len(video_clips)} clips...")
@@ -44,10 +44,26 @@ class VideoAssembler:
             if len(valid_clips) < len(video_clips):
                 logger.warning(f"⚠️ Only {len(valid_clips)}/{len(video_clips)} clip files exist. Graceful degradation active.")
             
-            result = await asyncio.to_thread(
-                self._assemble_sync, video_id, valid_clips, voiceover_path, topic
-            )
-            return result
+            # Run assembly in thread with timeout (5 minutes max)
+            try:
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self._assemble_sync, video_id, valid_clips, voiceover_path, topic
+                    ),
+                    timeout=300  # 5 minute timeout
+                )
+                return result
+            except asyncio.TimeoutError:
+                logger.error("❌ Video assembly timed out after 5 minutes")
+                return {
+                    "success": False,
+                    "error": "Assembly timed out after 5 minutes",
+                    "error_details": {
+                        "service": "moviepy",
+                        "step": "assembly",
+                        "message": "Assembly timed out. The server may be under heavy load."
+                    }
+                }
             
         except Exception as e:
             logger.error(f"❌ Video assembly failed: {e}")
@@ -72,8 +88,12 @@ class VideoAssembler:
     ) -> Dict[str, Any]:
         """
         Synchronous video assembly with MoviePy 2.x API.
-        Implements clip duplication for graceful degradation.
+        Optimized for speed with 'ultrafast' preset.
         """
+        final_video = None
+        voiceover = None
+        clips = []
+        
         try:
             from moviepy import (
                 VideoFileClip,
@@ -84,7 +104,6 @@ class VideoAssembler:
             )
             
             logger.info("Loading video clips...")
-            clips = []
             for clip_path in video_clips:
                 try:
                     clip = VideoFileClip(clip_path)
@@ -104,10 +123,10 @@ class VideoAssembler:
                     }
                 }
             
-            # Load voiceover to get target duration - video matches audio EXACTLY
+            # Load voiceover to get target duration
             logger.info("Loading voiceover...")
             voiceover = AudioFileClip(voiceover_path)
-            target_duration = voiceover.duration  # Video = Audio duration, no cap
+            target_duration = voiceover.duration
             
             logger.info(f"Target duration: {target_duration:.1f}s (matching audio exactly) from {len(clips)} clip(s)")
             
@@ -133,15 +152,15 @@ class VideoAssembler:
             logger.info("Concatenating clips...")
             final_video = concatenate_videoclips(clips_to_concat, method="compose")
             
-            # Trim to match voiceover duration (MoviePy 2.x uses subclipped)
+            # Trim to match voiceover duration
             final_video = final_video.subclipped(0, min(final_video.duration, target_duration))
             
-            # Set audio (MoviePy 2.x uses with_audio)
+            # Set audio
             logger.info("Setting audio track...")
             trimmed_audio = voiceover.subclipped(0, target_duration)
             final_video = final_video.with_audio(trimmed_audio)
             
-            # Add watermark text
+            # Add watermark text (non-critical - skip on error)
             logger.info("Adding AI-Generated watermark...")
             try:
                 watermark = TextClip(
@@ -155,35 +174,20 @@ class VideoAssembler:
             except Exception as wm_error:
                 logger.warning(f"⚠️ Watermark failed (non-critical): {wm_error}")
             
-            # Export
+            # Export with SPEED-OPTIMIZED settings
             output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
-            logger.info(f"Exporting final video to {output_path}...")
+            logger.info(f"Exporting final video to {output_path} (ultrafast preset)...")
             
             final_video.write_videofile(
                 output_path,
                 codec='libx264',
                 audio_codec='aac',
-                fps=30,
-                preset='medium',
-                threads=4,
+                fps=24,  # 24fps instead of 30 for faster encoding
+                preset='ultrafast',  # FAST encoding for container environments
+                threads=2,  # Container-friendly thread count
                 ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-profile:v', 'baseline', '-level', '3.0'],
                 logger=None
             )
-            
-            # Close clips to free memory
-            for clip in clips:
-                try:
-                    clip.close()
-                except Exception:
-                    pass
-            try:
-                voiceover.close()
-            except Exception:
-                pass
-            try:
-                final_video.close()
-            except Exception:
-                pass
             
             file_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
             logger.info(f"✅ Final video assembled: {output_path} ({file_size / 1024 / 1024:.1f} MB)")
@@ -210,3 +214,20 @@ class VideoAssembler:
                     "message": str(e)
                 }
             }
+        finally:
+            # Always clean up clips to free memory
+            for clip in clips:
+                try:
+                    clip.close()
+                except Exception:
+                    pass
+            if voiceover:
+                try:
+                    voiceover.close()
+                except Exception:
+                    pass
+            if final_video:
+                try:
+                    final_video.close()
+                except Exception:
+                    pass

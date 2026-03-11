@@ -14,6 +14,7 @@ from typing import Dict, Any, List, Optional
 # Test Configuration
 FASTAPI_BASE_URL = "http://localhost:8001"
 NEXTJS_BASE_URL = "http://localhost:3000"
+EXTERNAL_BASE_URL = "https://hindi-shorts-gen.preview.emergentagent.com"
 
 class APITester:
     def __init__(self):
@@ -420,6 +421,280 @@ class APITester:
                 False,
                 f"Exception occurred: {str(e)}"
             )
+
+    def test_fastapi_delete_video(self):
+        """Test FastAPI delete video endpoint"""
+        try:
+            print("\n🔍 Testing FastAPI Delete Video Endpoint...")
+            
+            # First create a test video to delete
+            test_topic = f"Delete Test Topic - {int(time.time())}"
+            create_payload = {"topic": test_topic}
+            create_response = requests.post(
+                f"{FASTAPI_BASE_URL}/api/generate-video",
+                json=create_payload,
+                timeout=15
+            )
+            
+            if create_response.status_code == 200:
+                create_data = create_response.json()
+                video_id = create_data.get("id")
+                
+                if video_id:
+                    print(f"   Created test video {video_id} for deletion test")
+                    
+                    # Wait a moment for record to be created
+                    time.sleep(1)
+                    
+                    # Now delete it
+                    delete_response = requests.delete(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
+                    
+                    if delete_response.status_code == 200:
+                        delete_data = delete_response.json()
+                        
+                        # Verify the video is gone by trying to fetch it
+                        time.sleep(1)
+                        fetch_response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
+                        
+                        if fetch_response.status_code == 404:
+                            self.log_result(
+                                "FastAPI Delete Video",
+                                True,
+                                f"Successfully deleted video {video_id} and verified removal",
+                                {
+                                    "deleted_video_id": video_id,
+                                    "delete_response": delete_data,
+                                    "verification_status": fetch_response.status_code
+                                }
+                            )
+                        else:
+                            self.log_result(
+                                "FastAPI Delete Video",
+                                False,
+                                f"Video was deleted but still accessible (status: {fetch_response.status_code})",
+                                {"video_id": video_id, "fetch_status": fetch_response.status_code}
+                            )
+                    else:
+                        self.log_result(
+                            "FastAPI Delete Video",
+                            False,
+                            f"Delete request failed with status {delete_response.status_code}",
+                            {"video_id": video_id, "status_code": delete_response.status_code, "response": delete_response.text[:300]}
+                        )
+                else:
+                    self.log_result(
+                        "FastAPI Delete Video",
+                        False,
+                        "Failed to create test video for deletion (no ID returned)"
+                    )
+            else:
+                self.log_result(
+                    "FastAPI Delete Video",
+                    False,
+                    f"Failed to create test video for deletion (status: {create_response.status_code})",
+                    {"status_code": create_response.status_code}
+                )
+                
+        except Exception as e:
+            self.log_result(
+                "FastAPI Delete Video",
+                False,
+                f"Exception occurred: {str(e)}"
+            )
+
+    def test_fastapi_delete_nonexistent_video(self):
+        """Test FastAPI delete nonexistent video"""
+        try:
+            print("\n🔍 Testing FastAPI Delete Nonexistent Video...")
+            fake_id = "00000000-0000-0000-0000-000000000000"
+            response = requests.delete(f"{FASTAPI_BASE_URL}/api/videos/{fake_id}", timeout=10)
+            
+            if response.status_code == 404:
+                self.log_result(
+                    "FastAPI Delete Nonexistent Video",
+                    True,
+                    "Correctly returned 404 for nonexistent video deletion",
+                    {"test_id": fake_id, "status_code": response.status_code}
+                )
+            else:
+                self.log_result(
+                    "FastAPI Delete Nonexistent Video",
+                    False,
+                    f"Expected 404, got {response.status_code}",
+                    {"test_id": fake_id, "status_code": response.status_code, "response": response.text[:300]}
+                )
+                
+        except Exception as e:
+            self.log_result(
+                "FastAPI Delete Nonexistent Video",
+                False,
+                f"Exception occurred: {str(e)}"
+            )
+
+    def test_external_proxy_videos(self):
+        """Test external URL proxy for videos via /api/backend/videos"""
+        try:
+            print("\n🔍 Testing External URL Proxy - List Videos...")
+            response = requests.get(f"{EXTERNAL_BASE_URL}/api/backend/videos", timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                if isinstance(data, list):
+                    self.log_result(
+                        "External Proxy - List Videos",
+                        True,
+                        f"External proxy successfully returned {len(data)} videos",
+                        {"video_count": len(data), "status_code": response.status_code}
+                    )
+                else:
+                    self.log_result(
+                        "External Proxy - List Videos",
+                        False,
+                        "External proxy response is not a list",
+                        {"response_type": type(data).__name__, "response": str(data)[:200]}
+                    )
+            else:
+                self.log_result(
+                    "External Proxy - List Videos",
+                    False,
+                    f"External proxy non-200 status code: {response.status_code}",
+                    {"status_code": response.status_code, "response": response.text[:500]}
+                )
+                
+        except Exception as e:
+            self.log_result(
+                "External Proxy - List Videos",
+                False,
+                f"Exception occurred: {str(e)}"
+            )
+
+    def test_external_proxy_video_by_id(self):
+        """Test external URL proxy for video by ID via /api/backend/videos/{id}"""
+        if not self.video_ids:
+            self.log_result(
+                "External Proxy - Get Video by ID",
+                False,
+                "No video IDs available from previous tests"
+            )
+            return
+            
+        try:
+            print("\n🔍 Testing External URL Proxy - Get Video by ID...")
+            video_id = self.video_ids[0]
+            response = requests.get(f"{EXTERNAL_BASE_URL}/api/backend/videos/{video_id}", timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                if data.get("id") == video_id:
+                    self.log_result(
+                        "External Proxy - Get Video by ID",
+                        True,
+                        f"External proxy successfully retrieved video {video_id}",
+                        {"video_id": video_id, "topic": data.get("topic"), "status": data.get("status")}
+                    )
+                else:
+                    self.log_result(
+                        "External Proxy - Get Video by ID",
+                        False,
+                        f"External proxy ID mismatch or invalid response",
+                        {"expected_id": video_id, "actual_id": data.get("id")}
+                    )
+            else:
+                self.log_result(
+                    "External Proxy - Get Video by ID",
+                    False,
+                    f"External proxy non-200 status code: {response.status_code}",
+                    {"video_id": video_id, "status_code": response.status_code, "response": response.text[:500]}
+                )
+                
+        except Exception as e:
+            self.log_result(
+                "External Proxy - Get Video by ID",
+                False,
+                f"Exception occurred: {str(e)}"
+            )
+
+    def test_external_proxy_delete_video(self):
+        """Test external URL proxy DELETE method via /api/backend/videos/{id}"""
+        try:
+            print("\n🔍 Testing External URL Proxy - Delete Video...")
+            
+            # First create a test video to delete
+            test_topic = f"External Delete Test - {int(time.time())}"
+            create_payload = {"topic": test_topic}
+            create_response = requests.post(
+                f"{FASTAPI_BASE_URL}/api/generate-video",
+                json=create_payload,
+                timeout=15
+            )
+            
+            if create_response.status_code == 200:
+                create_data = create_response.json()
+                video_id = create_data.get("id")
+                
+                if video_id:
+                    print(f"   Created test video {video_id} for external delete test")
+                    
+                    # Wait a moment for record to be created
+                    time.sleep(1)
+                    
+                    # Now delete it via external proxy
+                    delete_response = requests.delete(f"{EXTERNAL_BASE_URL}/api/backend/videos/{video_id}", timeout=15)
+                    
+                    if delete_response.status_code == 200:
+                        delete_data = delete_response.json()
+                        
+                        # Verify the video is gone by trying to fetch it
+                        time.sleep(1)
+                        fetch_response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
+                        
+                        if fetch_response.status_code == 404:
+                            self.log_result(
+                                "External Proxy - Delete Video",
+                                True,
+                                f"Successfully deleted video {video_id} via external proxy and verified removal",
+                                {
+                                    "deleted_video_id": video_id,
+                                    "delete_response": delete_data,
+                                    "verification_status": fetch_response.status_code
+                                }
+                            )
+                        else:
+                            self.log_result(
+                                "External Proxy - Delete Video",
+                                False,
+                                f"Video was deleted via proxy but still accessible (status: {fetch_response.status_code})",
+                                {"video_id": video_id, "fetch_status": fetch_response.status_code}
+                            )
+                    else:
+                        self.log_result(
+                            "External Proxy - Delete Video",
+                            False,
+                            f"External proxy delete request failed with status {delete_response.status_code}",
+                            {"video_id": video_id, "status_code": delete_response.status_code, "response": delete_response.text[:300]}
+                        )
+                else:
+                    self.log_result(
+                        "External Proxy - Delete Video",
+                        False,
+                        "Failed to create test video for external delete (no ID returned)"
+                    )
+            else:
+                self.log_result(
+                    "External Proxy - Delete Video",
+                    False,
+                    f"Failed to create test video for external delete (status: {create_response.status_code})",
+                    {"status_code": create_response.status_code}
+                )
+                
+        except Exception as e:
+            self.log_result(
+                "External Proxy - Delete Video",
+                False,
+                f"Exception occurred: {str(e)}"
+            )
     
     def run_all_tests(self):
         """Run all backend API tests"""
@@ -436,12 +711,21 @@ class APITester:
         self.test_fastapi_get_video_nonexistent()
         self.test_fastapi_generate_video()
         self.test_fastapi_generate_video_empty_topic()
+        self.test_fastapi_delete_video()
+        self.test_fastapi_delete_nonexistent_video()
         
-        # Test Next.js proxy endpoints
+        # Test Next.js proxy endpoints (currently not working - API structure different)
         print("\n📋 TESTING NEXT.JS PROXY ENDPOINTS (PORT 3000)")
         print("-" * 50)
         self.test_nextjs_proxy_videos()
         self.test_nextjs_proxy_video_by_id()
+        
+        # Test External URL proxy endpoints
+        print("\n📋 TESTING EXTERNAL URL PROXY ENDPOINTS")
+        print("-" * 50)
+        self.test_external_proxy_videos()
+        self.test_external_proxy_video_by_id()
+        self.test_external_proxy_delete_video()
         
         # Summary
         self.print_summary()

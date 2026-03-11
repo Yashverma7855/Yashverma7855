@@ -62,12 +62,21 @@ class SupabaseClient:
             return []
     
     async def list_videos(self, limit: int = 100) -> List[Dict[str, Any]]:
-        """List all videos with error details."""
+        """List all videos with error details and step tracking."""
         try:
             result = self.client.table("videos").select("id,topic,status,script_hindi,video_url,youtube_url,error,created_at,updated_at").order("created_at", desc=True).limit(limit).execute()
             return result.data
         except Exception as e:
             logger.error(f"Error listing videos: {e}")
+            raise
+    
+    async def delete_video(self, video_id: str) -> None:
+        """Delete a video record."""
+        try:
+            self.client.table("videos").delete().eq("id", video_id).execute()
+            logger.info(f"Deleted video record: {video_id}")
+        except Exception as e:
+            logger.error(f"Error deleting video: {e}")
             raise
     
     async def store_youtube_credentials(self, credentials: Dict[str, Any]) -> None:

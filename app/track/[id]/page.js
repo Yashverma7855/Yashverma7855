@@ -12,17 +12,19 @@ import {
 } from 'lucide-react'
 
 const STEPS = [
-  { id: 1, name: 'Script Generation', desc: 'Gemini AI writing Hindi script', icon: Sparkles, duration: '~5s' },
-  { id: 2, name: 'Voice Synthesis', desc: 'ElevenLabs generating voiceover', icon: Mic, duration: '~10s' },
-  { id: 3, name: 'Video Generation', desc: 'Luma AI creating cinematic clips', icon: Film, duration: '~5-8min' },
-  { id: 4, name: 'Final Assembly', desc: 'MoviePy compositing final render', icon: Wand2, duration: '~30s' }
+  { id: 'script', name: 'Script Generation', desc: 'Gemini AI writing Hindi script', icon: Sparkles, duration: '~5s' },
+  { id: 'voiceover', name: 'Voice Synthesis', desc: 'ElevenLabs generating voiceover', icon: Mic, duration: '~10s' },
+  { id: 'video_clips', name: 'Video Generation', desc: 'Luma AI creating cinematic clips', icon: Film, duration: '~3-5min' },
+  { id: 'assembly', name: 'Final Assembly', desc: 'MoviePy compositing final render', icon: Wand2, duration: '~30s' }
 ]
+
+const STEP_ORDER = ['script', 'voiceover', 'video_clips', 'assembly']
 
 export default function TrackVideo() {
   const params = useParams()
   const router = useRouter()
   const [video, setVideo] = useState(null)
-  const [currentStep, setCurrentStep] = useState(1)
+  const [currentStep, setCurrentStep] = useState('script')
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState(null)
 
@@ -38,21 +40,46 @@ export default function TrackVideo() {
         setVideo(data)
 
         if (data.status === 'completed') {
-          setCurrentStep(5)
+          setCurrentStep('done')
           setProgress(100)
+          setError(null)
         } else if (data.status === 'failed') {
-          setError(data.error || 'Generation failed')
+          // Extract the actual error (not step: prefix)
+          const errorText = data.error || 'Generation failed'
+          if (errorText.startsWith('step:')) {
+            setError('Generation failed unexpectedly')
+          } else {
+            setError(errorText)
+          }
+          // Try to detect which step failed from error
+          const stepMatch = errorText.match(/^\[(\w+)\]/)
+          if (stepMatch) {
+            setCurrentStep(stepMatch[1])
+          }
           setProgress(0)
         } else if (data.status === 'processing') {
-          const elapsed = Date.now() - new Date(data.created_at).getTime()
-          const estimatedTotal = 10 * 60 * 1000
-          const calculatedProgress = Math.min(95, (elapsed / estimatedTotal) * 100)
-          setProgress(calculatedProgress)
-
-          if (calculatedProgress < 5) setCurrentStep(1)
-          else if (calculatedProgress < 10) setCurrentStep(2)
-          else if (calculatedProgress < 90) setCurrentStep(3)
-          else setCurrentStep(4)
+          // Parse real step from error field (format: "step:stepname")
+          const errorField = data.error || ''
+          if (errorField.startsWith('step:')) {
+            const stepName = errorField.replace('step:', '')
+            setCurrentStep(stepName)
+            
+            // Calculate progress based on actual step
+            const stepIdx = STEP_ORDER.indexOf(stepName)
+            if (stepIdx >= 0) {
+              // Each step = 25% progress roughly
+              const baseProgress = (stepIdx / STEP_ORDER.length) * 100
+              // Add some within-step progress based on time
+              const elapsed = Date.now() - new Date(data.updated_at || data.created_at).getTime()
+              const withinStepProgress = Math.min(20, (elapsed / 60000) * 20) // 20% max within a step
+              setProgress(Math.min(95, baseProgress + withinStepProgress))
+            }
+          } else {
+            // Fallback: time-based estimation
+            const elapsed = Date.now() - new Date(data.created_at).getTime()
+            const estimatedTotal = 8 * 60 * 1000
+            setProgress(Math.min(95, (elapsed / estimatedTotal) * 100))
+          }
         }
       } catch (err) {
         console.error('Poll error:', err)
@@ -66,9 +93,19 @@ export default function TrackVideo() {
 
   const getStepStatus = (stepId) => {
     if (video?.status === 'completed') return 'completed'
-    if (error) return stepId <= currentStep ? 'error' : 'pending'
-    if (stepId < currentStep) return 'completed'
-    if (stepId === currentStep) return 'active'
+    if (video?.status === 'failed') {
+      const stepIdx = STEP_ORDER.indexOf(stepId)
+      const currentIdx = STEP_ORDER.indexOf(currentStep)
+      if (stepIdx < currentIdx) return 'completed'
+      if (stepIdx === currentIdx) return 'error'
+      return 'pending'
+    }
+    
+    const stepIdx = STEP_ORDER.indexOf(stepId)
+    const currentIdx = STEP_ORDER.indexOf(currentStep)
+    
+    if (stepIdx < currentIdx) return 'completed'
+    if (stepIdx === currentIdx) return 'active'
     return 'pending'
   }
 
@@ -261,7 +298,7 @@ export default function TrackVideo() {
                     <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                     <div className="flex-1">
                       <div className="font-semibold text-red-400 text-sm mb-1">Pipeline Error</div>
-                      <div className="text-xs text-red-300/70">{error}</div>
+                      <div className="text-xs text-red-300/70 break-words">{error}</div>
                     </div>
                   </div>
                   <Button
