@@ -267,7 +267,7 @@ async def google_auth():
 
 
 @app.get("/callback")
-async def oauth_callback(code: str, state: Optional[str] = None):
+async def oauth_callback(code: str, request: Request, state: Optional[str] = None):
     """
     Handle OAuth callback from Google.
     """
@@ -276,14 +276,23 @@ async def oauth_callback(code: str, state: Optional[str] = None):
         # Store credentials in Supabase
         await supabase_client.store_youtube_credentials(credentials)
         
+        # Get origin from request for dynamic redirect
+        origin = request.headers.get('origin') or f"{request.url.scheme}://{request.url.netloc}"
+        base_url = origin.rstrip('/')
+        
         # Redirect to frontend with success message
         return RedirectResponse(
-            url=f"{os.getenv('NEXT_PUBLIC_BASE_URL')}/dashboard?auth=success"
+            url=f"{base_url}/dashboard?auth=success"
         )
     except Exception as e:
         logger.error(f"OAuth callback error: {e}")
+        
+        # Get origin from request for dynamic redirect
+        origin = request.headers.get('origin') or f"{request.url.scheme}://{request.url.netloc}"
+        base_url = origin.rstrip('/')
+        
         return RedirectResponse(
-            url=f"{os.getenv('NEXT_PUBLIC_BASE_URL')}/dashboard?auth=error&message={str(e)}"
+            url=f"{base_url}/dashboard?auth=error&message={str(e)}"
         )
 
 
