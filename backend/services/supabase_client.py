@@ -53,8 +53,9 @@ class SupabaseClient:
     async def check_duplicate_topic(self, topic: str) -> List[Dict[str, Any]]:
         """Check if a video with similar topic already exists."""
         try:
-            # Check for exact match or very similar topics
-            result = self.client.table("videos").select("id,topic,created_at,status").ilike("topic", f"%{topic}%").limit(5).execute()
+            # Use prefix search instead of leading wildcard for better performance
+            # This allows index usage on the topic column
+            result = self.client.table("videos").select("id,topic,created_at,status").ilike("topic", f"{topic}%").limit(5).execute()
             return result.data
         except Exception as e:
             logger.error(f"Error checking duplicate: {e}")
@@ -96,7 +97,7 @@ class SupabaseClient:
     async def get_youtube_credentials(self) -> Optional[Dict[str, Any]]:
         """Get stored YouTube OAuth credentials."""
         try:
-            result = self.client.table("youtube_credentials").select("*").limit(1).execute()
+            result = self.client.table("youtube_credentials").select("id,credentials").limit(1).execute()
             if result.data:
                 return json.loads(result.data[0]["credentials"])
             return None

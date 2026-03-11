@@ -280,9 +280,9 @@ async def oauth_callback(code: str, request: Request, state: Optional[str] = Non
         origin = request.headers.get('origin') or f"{request.url.scheme}://{request.url.netloc}"
         base_url = origin.rstrip('/')
         
-        # Redirect to frontend with success message
+        # Redirect to gallery page with success message
         return RedirectResponse(
-            url=f"{base_url}/dashboard?auth=success"
+            url=f"{base_url}/gallery?auth=success"
         )
     except Exception as e:
         logger.error(f"OAuth callback error: {e}")
@@ -292,7 +292,7 @@ async def oauth_callback(code: str, request: Request, state: Optional[str] = Non
         base_url = origin.rstrip('/')
         
         return RedirectResponse(
-            url=f"{base_url}/dashboard?auth=error&message={str(e)}"
+            url=f"{base_url}/gallery?auth=error&message={str(e)}"
         )
 
 
