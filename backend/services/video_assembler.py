@@ -166,6 +166,7 @@ class VideoAssembler:
                 fps=30,
                 preset='medium',
                 threads=4,
+                ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-profile:v', 'baseline', '-level', '3.0'],
                 logger=None
             )
             

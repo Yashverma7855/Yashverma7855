@@ -240,15 +240,66 @@ async def generate_video_pipeline(video_id: str, topic: str):
 
 
 @app.get("/api/video-file/{filename}")
-async def serve_video_file(filename: str):
-    """Serve generated video files."""
-    file_path = os.path.join("/app/backend/temp", filename)
+async def serve_video_file(filename: str, request: Request):
+    """Serve generated video files with range request support for streaming."""
+    # Sanitize filename to prevent directory traversal
+    safe_filename = os.path.basename(filename)
+    file_path = os.path.join("/app/backend/temp", safe_filename)
+    
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Video file not found")
+    
+    file_size = os.path.getsize(file_path)
+    
+    # Handle range requests for video streaming
+    range_header = request.headers.get("range")
+    if range_header:
+        from starlette.responses import StreamingResponse
+        
+        range_str = range_header.replace("bytes=", "")
+        parts = range_str.split("-")
+        start = int(parts[0]) if parts[0] else 0
+        end = int(parts[1]) if parts[1] else file_size - 1
+        
+        if start >= file_size:
+            raise HTTPException(status_code=416, detail="Range not satisfiable")
+        
+        end = min(end, file_size - 1)
+        content_length = end - start + 1
+        
+        def iter_file():
+            with open(file_path, "rb") as f:
+                f.seek(start)
+                remaining = content_length
+                while remaining > 0:
+                    chunk_size = min(8192, remaining)
+                    data = f.read(chunk_size)
+                    if not data:
+                        break
+                    remaining -= len(data)
+                    yield data
+        
+        return StreamingResponse(
+            iter_file(),
+            status_code=206,
+            media_type="video/mp4",
+            headers={
+                "Content-Range": f"bytes {start}-{end}/{file_size}",
+                "Accept-Ranges": "bytes",
+                "Content-Length": str(content_length),
+                "Cache-Control": "public, max-age=3600",
+            }
+        )
+    
+    # Full file response
     return FileResponse(
         file_path,
         media_type="video/mp4",
-        headers={"Accept-Ranges": "bytes"}
+        headers={
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(file_size),
+            "Cache-Control": "public, max-age=3600",
+        }
     )
 
 

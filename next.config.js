@@ -33,6 +33,11 @@ const nextConfig = {
         source: '/callback',
         destination: 'http://localhost:8001/callback',
       },
+      // Proxy video file serving for streaming support
+      {
+        source: '/api/video-file/:path*',
+        destination: 'http://localhost:8001/api/video-file/:path*',
+      },
     ];
   },
   async headers() {

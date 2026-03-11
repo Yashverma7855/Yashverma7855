@@ -9,9 +9,13 @@ import StarfieldBackground from '@/components/StarfieldBackground'
 import {
   Play, Pause, Calendar, TrendingUp, DollarSign, Youtube, Home,
   RefreshCw, Film, Zap, LayoutGrid, Settings, XCircle,
-  ExternalLink, AlertTriangle, Clock, CheckCircle2
+  ExternalLink, AlertTriangle, Clock, CheckCircle2,
+  X, Volume2, VolumeX, Maximize, Download, FileText
 } from 'lucide-react'
 
+// ═══════════════════════════════════════════════════════
+// 3D Tilt Card Component
+// ═══════════════════════════════════════════════════════
 function TiltCard({ children, className = '' }) {
   const cardRef = useRef(null)
   const [transform, setTransform] = useState('')
@@ -45,24 +49,16 @@ function TiltCard({ children, className = '' }) {
   )
 }
 
-function VideoPreviewPlayer({ videoUrl, status }) {
+// ═══════════════════════════════════════════════════════
+// Video Thumbnail (Gallery Card Preview)
+// ═══════════════════════════════════════════════════════
+function VideoThumbnail({ videoUrl, status, onClick }) {
   const videoRef = useRef(null)
-  const [playing, setPlaying] = useState(false)
-  const [hasError, setHasError] = useState(false)
-
-  const togglePlay = () => {
-    if (!videoRef.current || hasError) return
-    if (playing) {
-      videoRef.current.pause()
-    } else {
-      videoRef.current.play().catch(() => setHasError(true))
-    }
-    setPlaying(!playing)
-  }
+  const [isLoaded, setIsLoaded] = useState(false)
 
   if (status !== 'completed' || !videoUrl) {
     return (
-      <div className="aspect-[9/16] max-h-[200px] bg-black/40 rounded-xl flex items-center justify-center border border-white/5">
+      <div className="aspect-[9/16] max-h-[200px] bg-black/40 rounded-xl flex items-center justify-center border border-white/5 cursor-pointer" onClick={onClick}>
         <div className="text-center">
           {status === 'processing' ? (
             <>
@@ -88,47 +84,335 @@ function VideoPreviewPlayer({ videoUrl, status }) {
   return (
     <div
       className="aspect-[9/16] max-h-[200px] bg-black rounded-xl overflow-hidden relative cursor-pointer group border border-white/5"
-      onClick={togglePlay}
+      onClick={onClick}
     >
       <video
         ref={videoRef}
         src={videoUrl}
         className="w-full h-full object-cover"
-        loop
         muted
         playsInline
-        onError={() => setHasError(true)}
+        preload="metadata"
+        onLoadedData={() => setIsLoaded(true)}
       />
-      {hasError ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/80">
-          <div className="text-center">
-            <AlertTriangle className="w-6 h-6 text-yellow-500 mx-auto mb-1" />
-            <span className="text-xs text-zinc-400">Preview unavailable</span>
-          </div>
+      <div className="absolute inset-0 flex items-center justify-center bg-black/40 group-hover:bg-black/20 transition-all">
+        <div className="w-12 h-12 rounded-full bg-cyan-500/20 backdrop-blur-sm flex items-center justify-center border border-cyan-400/30 group-hover:scale-110 transition-transform">
+          <Play className="w-5 h-5 text-cyan-400 ml-0.5" />
         </div>
-      ) : (
-        <div className={`absolute inset-0 flex items-center justify-center bg-black/30 transition-opacity ${playing ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'}`}>
-          <div className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center border border-white/20">
-            {playing ? (
-              <Pause className="w-4 h-4 text-white" />
-            ) : (
-              <Play className="w-4 h-4 text-white ml-0.5" />
-            )}
-          </div>
+      </div>
+      {!isLoaded && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/60">
+          <div className="w-6 h-6 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
         </div>
       )}
     </div>
   )
 }
 
+// ═══════════════════════════════════════════════════════
+// Full Video Player Modal with Audio + Subtitles
+// ═══════════════════════════════════════════════════════
+function VideoPlayerModal({ video, onClose }) {
+  const videoRef = useRef(null)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [isMuted, setIsMuted] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [showSubtitles, setShowSubtitles] = useState(true)
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+
+  // Parse script into subtitle segments
+  const subtitleSegments = (() => {
+    if (!video?.script_hindi) return []
+    const script = video.script_hindi
+    // Split on sentence-ending punctuation (Hindi: |, !, ?)
+    const sentences = script.split(/(?<=[।!?])\s*/).filter(s => s.trim())
+    if (sentences.length === 0) return []
+    
+    const segmentDuration = duration > 0 ? duration / sentences.length : 5
+    return sentences.map((text, idx) => ({
+      text: text.trim(),
+      start: idx * segmentDuration,
+      end: (idx + 1) * segmentDuration
+    }))
+  })()
+
+  const currentSubtitle = subtitleSegments.find(
+    seg => currentTime >= seg.start && currentTime < seg.end
+  )
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    const updateTime = () => setCurrentTime(video.currentTime)
+    const updateDuration = () => setDuration(video.duration)
+
+    video.addEventListener('timeupdate', updateTime)
+    video.addEventListener('loadedmetadata', updateDuration)
+    video.addEventListener('loadeddata', () => setIsLoaded(true))
+    video.addEventListener('error', () => setLoadError(true))
+
+    return () => {
+      video.removeEventListener('timeupdate', updateTime)
+      video.removeEventListener('loadedmetadata', updateDuration)
+    }
+  }, [])
+
+  const togglePlay = () => {
+    if (!videoRef.current) return
+    if (isPlaying) {
+      videoRef.current.pause()
+    } else {
+      videoRef.current.play().catch(() => setLoadError(true))
+    }
+    setIsPlaying(!isPlaying)
+  }
+
+  const toggleMute = () => {
+    if (!videoRef.current) return
+    videoRef.current.muted = !isMuted
+    setIsMuted(!isMuted)
+  }
+
+  const seekTo = (e) => {
+    if (!videoRef.current || !duration) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const percent = x / rect.width
+    videoRef.current.currentTime = percent * duration
+  }
+
+  const formatTime = (time) => {
+    const mins = Math.floor(time / 60)
+    const secs = Math.floor(time % 60)
+    return `${mins}:${secs.toString().padStart(2, '0')}`
+  }
+
+  const handleDownload = () => {
+    if (video?.video_url) {
+      const a = document.createElement('a')
+      a.href = video.video_url
+      a.download = `${video.topic.replace(/[^a-zA-Z0-9]/g, '_')}.mp4`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+    }
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-lg"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        className="relative max-w-4xl w-full mx-4 glass-card rounded-2xl overflow-hidden glow-cyan"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 border-b border-white/5">
+          <div className="flex-1 min-w-0 mr-4">
+            <h3 className="text-base font-bold text-white truncate">{video?.topic}</h3>
+            <p className="text-xs text-zinc-500">
+              {video?.created_at ? new Date(video.created_at).toLocaleDateString() : ''} &middot; Hindi YouTube Short
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={handleDownload}
+              className="text-zinc-400 hover:text-cyan-400 h-8 w-8 p-0"
+              title="Download"
+            >
+              <Download className="w-4 h-4" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowSubtitles(!showSubtitles)}
+              className={`h-8 w-8 p-0 ${showSubtitles ? 'text-cyan-400' : 'text-zinc-400'}`}
+              title="Toggle Subtitles"
+            >
+              <FileText className="w-4 h-4" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onClose}
+              className="text-zinc-400 hover:text-white h-8 w-8 p-0"
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Video Container */}
+        <div className="relative bg-black flex items-center justify-center" style={{ minHeight: '400px', maxHeight: '70vh' }}>
+          {loadError ? (
+            <div className="text-center p-8">
+              <AlertTriangle className="w-12 h-12 text-yellow-500 mx-auto mb-3" />
+              <p className="text-zinc-400 text-sm">Unable to load video</p>
+              <p className="text-zinc-600 text-xs mt-1">The video file may still be processing</p>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                src={video?.video_url}
+                className="max-h-[70vh] max-w-full"
+                playsInline
+                preload="auto"
+                onClick={togglePlay}
+                style={{ cursor: 'pointer' }}
+              />
+
+              {/* Loading overlay */}
+              {!isLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black">
+                  <div className="text-center">
+                    <div className="w-10 h-10 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mx-auto mb-3" />
+                    <span className="text-sm text-zinc-400">Loading video...</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Play/Pause overlay */}
+              {isLoaded && !isPlaying && (
+                <div
+                  className="absolute inset-0 flex items-center justify-center bg-black/30 cursor-pointer"
+                  onClick={togglePlay}
+                >
+                  <div className="w-16 h-16 rounded-full bg-cyan-500/20 backdrop-blur-md flex items-center justify-center border border-cyan-400/30">
+                    <Play className="w-7 h-7 text-cyan-400 ml-1" />
+                  </div>
+                </div>
+              )}
+
+              {/* Subtitles overlay */}
+              {showSubtitles && currentSubtitle && isPlaying && (
+                <div className="absolute bottom-16 left-4 right-4 text-center">
+                  <motion.div
+                    key={currentSubtitle.text}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="inline-block bg-black/70 backdrop-blur-sm rounded-lg px-4 py-2 max-w-lg"
+                  >
+                    <p className="text-white text-sm font-medium leading-relaxed">
+                      {currentSubtitle.text}
+                    </p>
+                  </motion.div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Controls */}
+        {!loadError && (
+          <div className="p-4 border-t border-white/5">
+            {/* Progress bar */}
+            <div
+              className="h-1.5 bg-white/10 rounded-full cursor-pointer mb-3 group"
+              onClick={seekTo}
+            >
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 to-violet-500 rounded-full relative"
+                style={{ width: duration ? `${(currentTime / duration) * 100}%` : '0%' }}
+              >
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-cyan-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-lg shadow-cyan-400/50" />
+              </div>
+            </div>
+
+            {/* Control buttons */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={togglePlay}
+                  className="text-white hover:text-cyan-400 h-8 w-8 p-0"
+                >
+                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={toggleMute}
+                  className="text-white hover:text-cyan-400 h-8 w-8 p-0"
+                >
+                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </Button>
+                <span className="text-xs font-mono text-zinc-500">
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {video?.youtube_url && (
+                  <Button
+                    size="sm"
+                    onClick={() => window.open(video.youtube_url, '_blank')}
+                    className="h-8 bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 text-xs"
+                  >
+                    <Youtube className="w-3.5 h-3.5 mr-1.5" />
+                    Open on YouTube
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Script Section (Collapsible) */}
+        {video?.script_hindi && (
+          <details className="border-t border-white/5">
+            <summary className="p-4 text-xs text-zinc-400 cursor-pointer hover:text-cyan-400 transition-colors flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5" />
+              View Full Hindi Script
+            </summary>
+            <div className="px-4 pb-4">
+              <div className="bg-white/[0.02] rounded-xl p-4 border border-white/5 max-h-40 overflow-y-auto">
+                <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                  {video.script_hindi}
+                </p>
+              </div>
+            </div>
+          </details>
+        )}
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ═══════════════════════════════════════════════════════
+// Main Gallery Page
+// ═══════════════════════════════════════════════════════
 export default function Gallery() {
   const router = useRouter()
   const [videos, setVideos] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [selectedVideo, setSelectedVideo] = useState(null)
 
   useEffect(() => {
     fetchVideos()
+  }, [])
+
+  // Close modal on Escape key
+  useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setSelectedVideo(null)
+    }
+    window.addEventListener('keydown', handleEsc)
+    return () => window.removeEventListener('keydown', handleEsc)
   }, [])
 
   const fetchVideos = async (isRefresh = false) => {
@@ -271,9 +555,17 @@ export default function Gallery() {
                               </Badge>
                             </div>
 
-                            {/* Video Preview */}
+                            {/* Video Thumbnail - Click to open player */}
                             <div className="mb-4">
-                              <VideoPreviewPlayer videoUrl={video.video_url} status={video.status} />
+                              <VideoThumbnail
+                                videoUrl={video.video_url}
+                                status={video.status}
+                                onClick={() => {
+                                  if (video.status === 'completed' && video.video_url) {
+                                    setSelectedVideo(video)
+                                  }
+                                }}
+                              />
                             </div>
 
                             {/* Error Display */}
@@ -317,7 +609,7 @@ export default function Gallery() {
                               </div>
                             )}
 
-                            {/* Credits Used Badge - visible on all cards */}
+                            {/* Credits Used Badge */}
                             <div className="flex items-center gap-2 mb-4">
                               <div className="w-full glass-card rounded-lg p-2 flex items-center justify-between">
                                 <div className="flex items-center gap-2">
@@ -332,6 +624,16 @@ export default function Gallery() {
 
                             {/* Actions */}
                             <div className="flex gap-2">
+                              {video.status === 'completed' && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => setSelectedVideo(video)}
+                                  className="flex-1 h-8 bg-gradient-to-r from-cyan-600/20 to-violet-600/20 text-cyan-400 border border-cyan-500/20 hover:from-cyan-600/30 hover:to-violet-600/30 text-xs"
+                                >
+                                  <Play className="w-3 h-3 mr-1.5" />
+                                  Watch with Audio
+                                </Button>
+                              )}
                               {video.status === 'processing' && (
                                 <Button
                                   size="sm"
@@ -374,6 +676,16 @@ export default function Gallery() {
           )}
         </div>
       </div>
+
+      {/* Video Player Modal */}
+      <AnimatePresence>
+        {selectedVideo && (
+          <VideoPlayerModal
+            video={selectedVideo}
+            onClose={() => setSelectedVideo(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
