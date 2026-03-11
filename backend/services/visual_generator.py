@@ -24,33 +24,39 @@ class VisualGenerator:
     
     async def generate_clips(self, prompts: List[str], video_id: str) -> Dict[str, Any]:
         """
-        Generate 6x 5-second video clips from text prompts using Luma Dream Machine.
-        
-        This is async and may take several minutes per clip.
+        Generate 2x 5-second video clips from text prompts using Luma Dream Machine.
+        Reduced from 6 to 2 for better reliability and faster generation.
         """
         try:
-            logger.info(f"🎨 Generating {len(prompts)} video clips...")
+            # Only use first 2 prompts for reliability
+            prompts_to_use = prompts[:2]
+            logger.info(f"🎨 Generating {len(prompts_to_use)} video clips (optimized for reliability)...")
             
-            # Generate all clips concurrently (but Luma will queue them)
+            # Generate clips concurrently
             tasks = [
                 self._generate_single_clip(prompt, video_id, idx)
-                for idx, prompt in enumerate(prompts[:6])
+                for idx, prompt in enumerate(prompts_to_use)
             ]
             
             results = await asyncio.gather(*tasks, return_exceptions=True)
             
-            # Check for errors
+            # Check for errors and collect successful clips
             clip_paths = []
             for idx, result in enumerate(results):
                 if isinstance(result, Exception):
                     logger.error(f"Clip {idx} failed: {result}")
-                    return {
-                        "success": False,
-                        "error": f"Clip {idx} generation failed: {str(result)}"
-                    }
+                    # Continue with other clips instead of failing completely
+                    continue
                 clip_paths.append(result)
             
-            logger.info(f"✅ All {len(clip_paths)} clips generated successfully")
+            # Need at least 1 clip to proceed
+            if len(clip_paths) < 1:
+                return {
+                    "success": False,
+                    "error": "All video clips failed to generate"
+                }
+            
+            logger.info(f"✅ Successfully generated {len(clip_paths)} out of {len(prompts_to_use)} clips")
             
             return {
                 "success": True,

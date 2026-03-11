@@ -39,28 +39,25 @@ class ScriptGenerator:
         Also extracts 6 visual prompts for video generation.
         """
         try:
-            prompt = f"""You are an expert Hindi content creator for YouTube Shorts.
+            prompt = f"""You are an expert content creator for educational YouTube Shorts about material inventions and discoveries.
 
 Create a 55-second viral script in Hindi (Devanagari script) about: "{topic}"
 
 REQUIREMENTS:
 1. Use Hook-Body-Payoff structure
 2. Write in conversational Hindi (Devanagari)
-3. Make it engaging and viral-worthy
+3. Make it engaging, educational and viral-worthy
 4. Total duration: exactly 55 seconds when spoken
-5. Include facts, insights, or interesting information
-6. Make it suitable for manufacturing/industrial content
+5. Include fascinating facts about material inventions, discoveries, or manufacturing
+6. Focus on materials that changed the world (steel, plastic, silicon, carbon fiber, etc.)
+7. Can cover ANY material invention from ANY country
 
 FORMAT YOUR RESPONSE AS JSON:
 {{
   "script": "The complete Hindi script in Devanagari",
   "visual_prompts": [
-    "Visual prompt 1 for cinematic manufacturing scene",
-    "Visual prompt 2 for industrial process",
-    "Visual prompt 3 for machinery close-up",
-    "Visual prompt 4 for manufacturing detail",
-    "Visual prompt 5 for industrial environment",
-    "Visual prompt 6 for finished product/process"
+    "Visual prompt 1 for cinematic scene showing the material/invention",
+    "Visual prompt 2 for demonstrating the material's impact or application"
   ],
   "caption_segments": [
     "First caption line",
@@ -69,8 +66,18 @@ FORMAT YOUR RESPONSE AS JSON:
   ]
 }}
 
-Make the visual prompts cinematic and suitable for Luma Dream Machine generation.
-Each visual should be a distinct 5-second scene related to the script.
+Make EXACTLY 2 visual prompts (not more) that are:
+- Cinematic and visually striking
+- Show the material or its applications
+- Suitable for Luma Dream Machine generation
+- Each visual should be a distinct 5-second scene
+
+Examples of great topics:
+- How carbon fiber revolutionized aerospace industry
+- The invention of stainless steel and its impact
+- Discovery of silicon and the computer revolution
+- How plastic changed modern manufacturing
+- Kevlar invention and its life-saving applications
 """
             
             logger.info(f"🧠 Generating script for topic: {topic}")
@@ -91,8 +98,8 @@ Each visual should be a distinct 5-second scene related to the script.
                     "caption_segments": self._split_into_captions(text)
                 }
             
-            # Validate
-            if len(result["visual_prompts"]) < 6:
+            # Validate - should have exactly 2 prompts
+            if len(result["visual_prompts"]) < 2:
                 result["visual_prompts"].extend(
                     self._generate_default_visual_prompts(topic)[len(result["visual_prompts"]):]
                 )
@@ -102,7 +109,7 @@ Each visual should be a distinct 5-second scene related to the script.
             return {
                 "success": True,
                 "script": result["script"],
-                "visual_prompts": result["visual_prompts"][:6],
+                "visual_prompts": result["visual_prompts"][:2],  # Only use 2 prompts
                 "caption_segments": result.get("caption_segments", [])
             }
             
@@ -116,12 +123,8 @@ Each visual should be a distinct 5-second scene related to the script.
     def _generate_default_visual_prompts(self, topic: str) -> List[str]:
         """Generate default visual prompts if AI doesn't provide them."""
         return [
-            f"Cinematic view of modern {topic} manufacturing facility",
-            f"Close-up of precision machinery working on {topic}",
-            f"Industrial workers operating {topic} equipment",
-            f"Detailed view of {topic} production process",
-            f"Quality testing of {topic} products",
-            f"Finished {topic} products on conveyor belt"
+            f"Cinematic view of {topic} material discovery or invention moment",
+            f"Modern application or impact of {topic} in today's world"
         ]
     
     def _split_into_captions(self, text: str, max_segments: int = 10) -> List[str]:
