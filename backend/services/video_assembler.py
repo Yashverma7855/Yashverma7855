@@ -148,7 +148,7 @@ class VideoAssembler:
                     text="AI-Generated",
                     font_size=18,
                     color='white',
-                    font='Arial'
+                    font='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
                 ).with_position(('left', 'top')).with_duration(target_duration).with_opacity(0.5)
                 
                 final_video = CompositeVideoClip([final_video, watermark])

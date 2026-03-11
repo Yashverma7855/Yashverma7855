@@ -123,16 +123,17 @@ async def generate_video(
     try:
         logger.info(f"📝 Received video generation request for topic: {request.topic}")
         
-        # DEDUPLICATION CHECK
+        # DEDUPLICATION CHECK - only block if a COMPLETED video exists for this topic
         existing_videos = await supabase_client.check_duplicate_topic(request.topic)
-        if existing_videos:
-            logger.warning(f"⚠️ Duplicate topic detected: {request.topic}")
+        completed_duplicates = [v for v in existing_videos if v.get('status') == 'completed']
+        if completed_duplicates:
+            logger.warning(f"⚠️ Duplicate topic detected (completed): {request.topic}")
             raise HTTPException(
                 status_code=409,
                 detail={
                     "error": "Duplicate topic",
-                    "message": f"A video with similar topic already exists (created on {existing_videos[0]['created_at']})",
-                    "existing_video_id": existing_videos[0]['id'],
+                    "message": f"A completed video with this topic already exists (created on {completed_duplicates[0]['created_at']})",
+                    "existing_video_id": completed_duplicates[0]['id'],
                     "suggestion": "Please create a unique variation of this topic"
                 }
             )

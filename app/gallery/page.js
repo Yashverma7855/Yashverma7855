@@ -418,7 +418,7 @@ export default function Gallery() {
   const fetchVideos = async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true)
     try {
-      const response = await fetch('/api/videos')
+      const response = await fetch('/api/backend/videos')
       if (!response.ok) throw new Error('Failed to fetch videos')
       const data = await response.json()
       setVideos(data)

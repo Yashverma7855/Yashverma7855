@@ -1,12 +1,6 @@
 export const dynamic = 'force-dynamic'
 
-// Helper to get backend URL - tries FastAPI first, falls back to direct Supabase
-function getBackendUrl() {
-  return process.env.NEXT_PUBLIC_FASTAPI_URL && 
-    process.env.NEXT_PUBLIC_FASTAPI_URL !== process.env.NEXT_PUBLIC_BASE_URL
-    ? process.env.NEXT_PUBLIC_FASTAPI_URL
-    : 'http://localhost:8001'
-}
+const BACKEND_URL = 'http://127.0.0.1:8001'
 
 // Direct Supabase fallback for read operations
 async function fetchVideosFromSupabase() {
@@ -39,11 +33,10 @@ async function fetchVideosFromSupabase() {
 export async function GET() {
   // Try FastAPI backend first
   try {
-    const backendUrl = getBackendUrl()
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 5000)
     
-    const response = await fetch(`${backendUrl}/api/videos`, {
+    const response = await fetch(`${BACKEND_URL}/api/videos`, {
       cache: 'no-store',
       signal: controller.signal
     })

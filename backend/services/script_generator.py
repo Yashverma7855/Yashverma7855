@@ -106,19 +106,44 @@ Remember: Script must be EXACTLY 59-60 seconds. Count the words carefully."""
             logger.info(f"🧠 Generating 5W script for topic: {topic}")
             response = self.model.generate_content(prompt)
             
-            # Extract JSON from response
+            # Extract JSON from response - try multiple methods
             text = response.text.strip()
+            result = None
             
-            # Try to find JSON in response
-            json_match = re.search(r'\{[\s\S]*\}', text)
-            if json_match:
-                result = json.loads(json_match.group())
-            else:
-                # Fallback if no JSON found
+            # Method 1: Direct JSON parse
+            try:
+                result = json.loads(text)
+            except json.JSONDecodeError:
+                pass
+            
+            # Method 2: Find JSON block in text
+            if not result:
+                json_match = re.search(r'\{[\s\S]*\}', text)
+                if json_match:
+                    try:
+                        result = json.loads(json_match.group())
+                    except json.JSONDecodeError:
+                        pass
+            
+            # Method 3: Find JSON in code blocks
+            if not result:
+                code_match = re.search(r'```(?:json)?\s*(\{[\s\S]*?\})\s*```', text)
+                if code_match:
+                    try:
+                        result = json.loads(code_match.group(1))
+                    except json.JSONDecodeError:
+                        pass
+            
+            # Method 4: Extract script text directly if JSON parsing failed
+            if not result:
+                logger.warning("JSON parsing failed, extracting script text directly")
+                # Look for Hindi text (Devanagari characters)
+                hindi_match = re.search(r'[\u0900-\u097F][\s\S]*[\u0900-\u097F]', text)
+                script_text = hindi_match.group() if hindi_match else text
                 result = {
-                    "script": text,
+                    "script": script_text,
                     "visual_prompts": self._generate_default_visual_prompts(topic),
-                    "caption_segments": self._split_into_captions(text)
+                    "caption_segments": self._split_into_captions(script_text)
                 }
             
             # Validate visual prompts - need at least 2, max 3

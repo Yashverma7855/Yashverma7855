@@ -38,6 +38,20 @@ const nextConfig = {
         source: '/api/video-file/:path*',
         destination: 'http://localhost:8001/api/video-file/:path*',
       },
+      // Proxy generate-video to FastAPI (bypasses Next.js fetch issues)
+      {
+        source: '/api/backend/generate-video',
+        destination: 'http://localhost:8001/api/generate-video',
+      },
+      // Proxy video list and details to FastAPI
+      {
+        source: '/api/backend/videos',
+        destination: 'http://localhost:8001/api/videos',
+      },
+      {
+        source: '/api/backend/videos/:id',
+        destination: 'http://localhost:8001/api/videos/:id',
+      },
     ];
   },
   async headers() {

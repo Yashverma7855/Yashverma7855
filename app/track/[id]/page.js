@@ -31,7 +31,7 @@ export default function TrackVideo() {
 
     const pollVideo = async () => {
       try {
-        const response = await fetch(`/api/videos/${params.id}`)
+        const response = await fetch(`/api/backend/videos/${params.id}`)
         if (!response.ok) throw new Error('Failed to fetch video')
 
         const data = await response.json()

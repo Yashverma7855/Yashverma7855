@@ -1,3 +1,5 @@
+const BACKEND_URL = 'http://127.0.0.1:8001'
+
 // Direct Supabase fallback for single video read
 async function fetchVideoFromSupabase(id) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -30,23 +32,15 @@ async function fetchVideoFromSupabase(id) {
   return data[0]
 }
 
-function getBackendUrl() {
-  return process.env.NEXT_PUBLIC_FASTAPI_URL && 
-    process.env.NEXT_PUBLIC_FASTAPI_URL !== process.env.NEXT_PUBLIC_BASE_URL
-    ? process.env.NEXT_PUBLIC_FASTAPI_URL
-    : 'http://localhost:8001'
-}
-
 export async function GET(request, { params }) {
   const { id } = params
   
   // Try FastAPI backend first
   try {
-    const backendUrl = getBackendUrl()
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 5000)
     
-    const response = await fetch(`${backendUrl}/api/videos/${id}`, {
+    const response = await fetch(`${BACKEND_URL}/api/videos/${id}`, {
       cache: 'no-store',
       signal: controller.signal
     })

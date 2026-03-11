@@ -1,19 +1,13 @@
-function getBackendUrl() {
-  return process.env.NEXT_PUBLIC_FASTAPI_URL && 
-    process.env.NEXT_PUBLIC_FASTAPI_URL !== process.env.NEXT_PUBLIC_BASE_URL
-    ? process.env.NEXT_PUBLIC_FASTAPI_URL
-    : 'http://localhost:8001'
-}
+const BACKEND_URL = 'http://127.0.0.1:8001'
 
 export async function POST(request) {
   try {
     const body = await request.json()
-    const backendUrl = getBackendUrl()
     
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 15000) // 15s timeout for generation start
+    const timeoutId = setTimeout(() => controller.abort(), 30000)
     
-    const response = await fetch(`${backendUrl}/api/generate-video`, {
+    const response = await fetch(`${BACKEND_URL}/api/generate-video`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -31,10 +25,10 @@ export async function POST(request) {
 
     return Response.json(data)
   } catch (error) {
-    // If backend is not reachable, return helpful error
+    console.error('Generate video proxy error:', error.message)
     if (error.name === 'AbortError') {
       return Response.json(
-        { error: 'Video generation service is starting up. Please try again in a moment.' },
+        { error: 'Video generation service timed out. Please try again.' },
         { status: 503 }
       )
     }

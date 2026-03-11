@@ -48,7 +48,7 @@ export default function Dashboard() {
 
   const fetchVideoCount = async () => {
     try {
-      const response = await fetch('/api/videos')
+      const response = await fetch('/api/backend/videos')
       if (response.ok) {
         const data = await response.json()
         setVideoCount(data.length || 0)
@@ -68,7 +68,7 @@ export default function Dashboard() {
     setError('')
 
     try {
-      const response = await fetch('/api/generate-video', {
+      const response = await fetch('/api/backend/generate-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic: topic.trim() })
