@@ -1,18 +1,34 @@
-import { MongoClient } from 'mongodb'
-import { v4 as uuidv4 } from 'uuid'
 import { NextResponse } from 'next/server'
 
-// MongoDB connection
-let client
-let db
+// MongoDB connection with lazy initialization and error handling
+let client = null
+let db = null
+let connectionFailed = false
 
 async function connectToMongo() {
-  if (!client) {
-    client = new MongoClient(process.env.MONGO_URL)
+  if (connectionFailed) return null
+  if (db) return db
+  
+  try {
+    const mongoUrl = process.env.MONGO_URL
+    if (!mongoUrl) {
+      connectionFailed = true
+      return null
+    }
+    
+    const { MongoClient } = await import('mongodb')
+    client = new MongoClient(mongoUrl, {
+      connectTimeoutMS: 3000,
+      serverSelectionTimeoutMS: 3000
+    })
     await client.connect()
-    db = client.db(process.env.DB_NAME)
+    db = client.db(process.env.DB_NAME || 'hindi_shorts_db')
+    return db
+  } catch (error) {
+    console.warn('MongoDB connection not available:', error.message)
+    connectionFailed = true
+    return null
   }
-  return db
 }
 
 // Helper function to handle CORS
@@ -36,61 +52,63 @@ async function handleRoute(request, { params }) {
   const method = request.method
 
   try {
-    const db = await connectToMongo()
-
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/root' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
-    }
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
+    // Root endpoint
+    if ((route === '/root' || route === '/') && method === 'GET') {
+      return handleCORS(NextResponse.json({ message: 'Hindi YouTube Shorts Generator API' }))
     }
 
-    // Status endpoints - POST /api/status
-    if (route === '/status' && method === 'POST') {
-      const body = await request.json()
+    // Status endpoints require MongoDB
+    if (route === '/status') {
+      const db = await connectToMongo()
       
-      if (!body.client_name) {
+      if (!db) {
         return handleCORS(NextResponse.json(
-          { error: "client_name is required" }, 
-          { status: 400 }
+          { message: 'Status endpoint not available (database not connected)' },
+          { status: 503 }
         ))
       }
 
-      const statusObj = {
-        id: uuidv4(),
-        client_name: body.client_name,
-        timestamp: new Date()
+      if (method === 'POST') {
+        const body = await request.json()
+        if (!body.client_name) {
+          return handleCORS(NextResponse.json(
+            { error: 'client_name is required' },
+            { status: 400 }
+          ))
+        }
+
+        const { v4: uuidv4 } = await import('uuid')
+        const statusObj = {
+          id: uuidv4(),
+          client_name: body.client_name,
+          timestamp: new Date()
+        }
+
+        await db.collection('status_checks').insertOne(statusObj)
+        return handleCORS(NextResponse.json(statusObj))
       }
 
-      await db.collection('status_checks').insertOne(statusObj)
-      return handleCORS(NextResponse.json(statusObj))
-    }
+      if (method === 'GET') {
+        const statusChecks = await db.collection('status_checks')
+          .find({}, { projection: { id: 1, client_name: 1, timestamp: 1 } })
+          .limit(1000)
+          .toArray()
 
-    // Status endpoints - GET /api/status
-    if (route === '/status' && method === 'GET') {
-      const statusChecks = await db.collection('status_checks')
-        .find({}, { projection: { id: 1, client_name: 1, timestamp: 1 } })
-        .limit(1000)
-        .toArray()
-
-      // Remove MongoDB's _id field from response
-      const cleanedStatusChecks = statusChecks.map(({ _id, ...rest }) => rest)
-      
-      return handleCORS(NextResponse.json(cleanedStatusChecks))
+        const cleanedStatusChecks = statusChecks.map(({ _id, ...rest }) => rest)
+        return handleCORS(NextResponse.json(cleanedStatusChecks))
+      }
     }
 
     // Route not found
     return handleCORS(NextResponse.json(
-      { error: `Route ${route} not found` }, 
+      { error: `Route ${route} not found` },
       { status: 404 }
     ))
 
   } catch (error) {
     console.error('API Error:', error)
     return handleCORS(NextResponse.json(
-      { error: "Internal server error" }, 
+      { error: 'Internal server error' },
       { status: 500 }
     ))
   }

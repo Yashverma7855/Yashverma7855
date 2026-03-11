@@ -22,6 +22,19 @@ const nextConfig = {
     maxInactiveAge: 10000,
     pagesBufferLength: 2,
   },
+  async rewrites() {
+    return [
+      // Proxy OAuth routes to FastAPI backend (port 8001)
+      {
+        source: '/auth/google',
+        destination: 'http://localhost:8001/auth/google',
+      },
+      {
+        source: '/callback',
+        destination: 'http://localhost:8001/callback',
+      },
+    ];
+  },
   async headers() {
     return [
       {

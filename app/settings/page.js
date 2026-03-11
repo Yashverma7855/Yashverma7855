@@ -17,9 +17,10 @@ export default function SettingsPage() {
   const [youtubeConnected, setYoutubeConnected] = useState(false)
 
   const handleYouTubeConnect = () => {
-    const backendUrl = process.env.NEXT_PUBLIC_FASTAPI_URL
+    // Use window.location.origin for production compatibility across all domains
+    const backendUrl = typeof window !== 'undefined' ? window.location.origin : ''
     if (!backendUrl) {
-      alert('Backend URL not configured')
+      alert('Unable to determine application URL')
       return
     }
     window.location.href = `${backendUrl}/auth/google`
@@ -193,7 +194,7 @@ export default function SettingsPage() {
 
               <div className="space-y-3">
                 {[
-                  { label: 'Backend API', value: process.env.NEXT_PUBLIC_FASTAPI_URL || 'Not configured' },
+                  { label: 'Backend API', value: typeof window !== 'undefined' ? `${window.location.origin}/api` : 'Loading...' },
                   { label: 'Frontend', value: typeof window !== 'undefined' ? window.location.origin : 'Loading...' },
                   { label: 'Database', value: 'Supabase (PostgreSQL)' },
                   { label: 'Video Storage', value: '/app/backend/temp/' },
