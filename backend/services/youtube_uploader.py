@@ -16,10 +16,20 @@ class YouTubeUploader:
     def __init__(self):
         self.client_id = os.getenv("GOOGLE_CLIENT_ID")
         self.client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+        
+        # Dynamic redirect URI: use GOOGLE_REDIRECT_URI if set, otherwise construct from NEXT_PUBLIC_BASE_URL
         self.redirect_uri = os.getenv("GOOGLE_REDIRECT_URI")
+        if not self.redirect_uri:
+            base_url = os.getenv("NEXT_PUBLIC_BASE_URL", "").rstrip("/")
+            if base_url:
+                self.redirect_uri = f"{base_url}/callback"
         
         if not all([self.client_id, self.client_secret, self.redirect_uri]):
-            raise ValueError("Google OAuth credentials not found in environment")
+            logger.warning("Google OAuth credentials not fully configured - YouTube uploads disabled")
+            self.enabled = False
+            return
+        
+        self.enabled = True
         
         self.scopes = [
             'https://www.googleapis.com/auth/youtube.upload',
@@ -30,6 +40,9 @@ class YouTubeUploader:
     
     def get_auth_url(self) -> str:
         """Get Google OAuth authorization URL."""
+        if not self.enabled:
+            raise ValueError("YouTube OAuth not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI or NEXT_PUBLIC_BASE_URL.")
+        
         flow = Flow.from_client_config(
             {
                 "web": {
