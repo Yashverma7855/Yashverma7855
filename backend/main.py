@@ -175,6 +175,7 @@ async def generate_video(
 async def generate_video_pipeline(video_id: str, topic: str):
     """
     Background task for complete video generation pipeline.
+    Now stores detailed error information in error column.
     """
     try:
         logger.info(f"🎬 Starting video generation pipeline for ID: {video_id}")
@@ -184,21 +185,34 @@ async def generate_video_pipeline(video_id: str, topic: str):
         
         if result["success"]:
             # Update Supabase with completion
-            await supabase_client.update_video(video_id, {
+            update_data = {
                 "status": "completed",
                 "script_hindi": result.get("script"),
                 "video_url": result.get("video_url"),
                 "updated_at": datetime.utcnow().isoformat()
-            })
+            }
+            await supabase_client.update_video(video_id, update_data)
             logger.info(f"✅ Video generation completed for ID: {video_id}")
         else:
-            # Update with error
-            await supabase_client.update_video(video_id, {
+            # Update with detailed error - include step and service info
+            error_msg = result.get("error", "Unknown error")
+            failed_step = result.get("failed_step", "unknown")
+            
+            # Create detailed error message
+            detailed_error = f"[{failed_step}] {error_msg}"
+            
+            update_data = {
                 "status": "failed",
-                "error": result.get("error"),
+                "error": detailed_error,
                 "updated_at": datetime.utcnow().isoformat()
-            })
-            logger.error(f"❌ Video generation failed for ID: {video_id}: {result.get('error')}")
+            }
+            
+            # Save script if it was generated before failure
+            if result.get("script"):
+                update_data["script_hindi"] = result["script"]
+            
+            await supabase_client.update_video(video_id, update_data)
+            logger.error(f"❌ Video generation failed for ID: {video_id}: {detailed_error}")
             
     except Exception as e:
         logger.error(f"❌ Pipeline error for video {video_id}: {e}")
@@ -206,7 +220,7 @@ async def generate_video_pipeline(video_id: str, topic: str):
         try:
             await supabase_client.update_video(video_id, {
                 "status": "failed",
-                "error": str(e),
+                "error": f"[pipeline] {str(e)}",
                 "updated_at": datetime.utcnow().isoformat()
             })
         except Exception as update_error:

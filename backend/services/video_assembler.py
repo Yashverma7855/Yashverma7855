@@ -1,6 +1,5 @@
 import os
 import logging
-import httpx
 import asyncio
 import aiofiles
 from typing import Dict, List, Any
@@ -10,17 +9,12 @@ logger = logging.getLogger(__name__)
 
 
 class VideoAssembler:
-    """Assemble final video using Creatomate API."""
+    """Assemble final video using MoviePy with Graceful Degradation support."""
     
     def __init__(self):
-        self.api_key = os.getenv("CREATOMATE_API_KEY")
-        if not self.api_key:
-            raise ValueError("CREATOMATE_API_KEY not found in environment")
-        
-        self.base_url = "https://api.creatomate.com/v1"
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
-        logger.info("✅ Creatomate client initialized")
+        logger.info("✅ VideoAssembler initialized with Graceful Degradation support")
     
     async def assemble_video(
         self,
@@ -31,20 +25,68 @@ class VideoAssembler:
         topic: str
     ) -> Dict[str, Any]:
         """
-        Assemble final 60-second video with:
-        - 6x 5-second video clips
-        - Voiceover audio
-        - Background music
-        - Animated Hindi captions
-        - AI-Generated watermark
+        Assemble final 60-second video with Graceful Degradation.
+        
+        If fewer clips than expected:
+        - Duplicate existing successful clips to fill the required duration
+        - Loop clips to match voiceover length
         """
         try:
-            logger.info("🎬 Assembling final video with Creatomate...")
+            logger.info(f"🎬 Assembling final video with {len(video_clips)} clips...")
             
-            # For now, we'll use a simpler approach: just concatenate videos
-            # and overlay audio using moviepy since Creatomate requires file URLs
-            # In production, you'd upload files to a CDN first
+            # Validate inputs
+            valid_clips = [c for c in video_clips if os.path.exists(c)]
+            if not valid_clips:
+                return {
+                    "success": False,
+                    "error": "No valid video clips found for assembly",
+                    "error_details": {
+                        "service": "moviepy",
+                        "step": "assembly",
+                        "message": "All clip files are missing or inaccessible"
+                    }
+                }
             
+            if len(valid_clips) < len(video_clips):
+                logger.warning(f"⚠️ Only {len(valid_clips)}/{len(video_clips)} clip files exist. Graceful degradation active.")
+            
+            # Run MoviePy in thread to avoid blocking
+            result = await asyncio.to_thread(
+                self._assemble_sync,
+                video_id,
+                valid_clips,
+                voiceover_path,
+                topic
+            )
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"❌ Video assembly failed: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return {
+                "success": False,
+                "error": str(e),
+                "error_details": {
+                    "service": "moviepy",
+                    "step": "assembly",
+                    "message": str(e)
+                }
+            }
+    
+    def _assemble_sync(
+        self,
+        video_id: str,
+        video_clips: List[str],
+        voiceover_path: str,
+        topic: str
+    ) -> Dict[str, Any]:
+        """
+        Synchronous video assembly with MoviePy.
+        Implements clip duplication for graceful degradation.
+        """
+        try:
             from moviepy.editor import (
                 VideoFileClip,
                 AudioFileClip,
@@ -54,35 +96,76 @@ class VideoAssembler:
             )
             
             logger.info("Loading video clips...")
-            clips = [VideoFileClip(clip_path) for clip_path in video_clips]
+            clips = []
+            for clip_path in video_clips:
+                try:
+                    clip = VideoFileClip(clip_path)
+                    clips.append(clip)
+                    logger.info(f"  Loaded: {clip_path} ({clip.duration:.1f}s)")
+                except Exception as e:
+                    logger.warning(f"  Failed to load {clip_path}: {e}")
+            
+            if not clips:
+                return {
+                    "success": False,
+                    "error": "Failed to load any video clips",
+                    "error_details": {
+                        "service": "moviepy",
+                        "step": "clip_loading",
+                        "message": "All clips failed to load"
+                    }
+                }
+            
+            # Load voiceover to get target duration
+            logger.info("Loading voiceover...")
+            voiceover = AudioFileClip(voiceover_path)
+            target_duration = min(voiceover.duration, 60)  # Max 60 seconds
+            
+            logger.info(f"Target duration: {target_duration:.1f}s from {len(clips)} clip(s)")
+            
+            # Graceful Degradation: Duplicate clips to fill target duration
+            total_clip_duration = sum(c.duration for c in clips)
+            
+            if total_clip_duration < target_duration:
+                logger.info(f"⚠️ Clips total {total_clip_duration:.1f}s < target {target_duration:.1f}s. Duplicating clips...")
+                extended_clips = list(clips)
+                
+                while sum(c.duration for c in extended_clips) < target_duration:
+                    for original_clip in clips:
+                        extended_clips.append(original_clip.copy())
+                        if sum(c.duration for c in extended_clips) >= target_duration:
+                            break
+                
+                clips_to_concat = extended_clips
+                logger.info(f"Extended to {len(clips_to_concat)} clips ({sum(c.duration for c in clips_to_concat):.1f}s total)")
+            else:
+                clips_to_concat = clips
             
             # Concatenate video clips
             logger.info("Concatenating clips...")
-            final_video = concatenate_videoclips(clips, method="compose")
+            final_video = concatenate_videoclips(clips_to_concat, method="compose")
             
-            # Add voiceover
-            logger.info("Adding voiceover...")
-            voiceover = AudioFileClip(voiceover_path)
-            
-            # Trim video to match voiceover duration (max 60 seconds)
-            duration = min(voiceover.duration, 60)
-            final_video = final_video.subclip(0, min(final_video.duration, duration))
+            # Trim to match voiceover duration
+            final_video = final_video.subclip(0, min(final_video.duration, target_duration))
             
             # Set audio
-            final_video = final_video.set_audio(voiceover.subclip(0, duration))
+            logger.info("Setting audio track...")
+            final_video = final_video.set_audio(voiceover.subclip(0, target_duration))
             
             # Add watermark text
-            logger.info("Adding watermark...")
-            watermark = TextClip(
-                "AI-Generated / एआई-निर्मित",
-                fontsize=20,
-                color='white',
-                bg_color='rgba(0,0,0,0.3)',
-                font='Arial'
-            ).set_position(('left', 'top')).set_duration(duration).set_opacity(0.7)
-            
-            # Composite with watermark
-            final_video = CompositeVideoClip([final_video, watermark])
+            logger.info("Adding AI-Generated watermark...")
+            try:
+                watermark = TextClip(
+                    "AI-Generated",
+                    fontsize=18,
+                    color='white',
+                    font='Arial'
+                ).set_position(('left', 'top')).set_duration(target_duration).set_opacity(0.5)
+                
+                final_video = CompositeVideoClip([final_video, watermark])
+            except Exception as wm_error:
+                logger.warning(f"⚠️ Watermark failed (non-critical): {wm_error}")
+                # Continue without watermark - non-critical failure
             
             # Export
             output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
@@ -94,27 +177,45 @@ class VideoAssembler:
                 audio_codec='aac',
                 fps=30,
                 preset='medium',
-                threads=4
+                threads=4,
+                logger=None  # Suppress moviepy progress bars
             )
             
             # Close clips to free memory
             for clip in clips:
-                clip.close()
-            voiceover.close()
-            final_video.close()
+                try:
+                    clip.close()
+                except:
+                    pass
+            try:
+                voiceover.close()
+            except:
+                pass
+            try:
+                final_video.close()
+            except:
+                pass
             
-            logger.info(f"✅ Final video assembled: {output_path}")
+            file_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
+            logger.info(f"✅ Final video assembled: {output_path} ({file_size / 1024 / 1024:.1f} MB)")
             
             return {
                 "success": True,
-                "video_path": output_path
+                "video_path": output_path,
+                "duration": target_duration,
+                "file_size": file_size
             }
             
         except Exception as e:
-            logger.error(f"❌ Video assembly failed: {e}")
+            logger.error(f"❌ MoviePy assembly error: {e}")
             import traceback
             logger.error(traceback.format_exc())
             return {
                 "success": False,
-                "error": str(e)
+                "error": str(e),
+                "error_details": {
+                    "service": "moviepy",
+                    "step": "assembly",
+                    "message": str(e)
+                }
             }

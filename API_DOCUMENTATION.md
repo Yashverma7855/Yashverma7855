@@ -2,7 +2,7 @@
 
 ## Base URL
 ```
-Production: https://hindi-shorts-maker.preview.emergentagent.com
+Production: https://glassmorphic-creator.preview.emergentagent.com
 Local:      http://localhost:8001
 ```
 
@@ -43,7 +43,7 @@ YouTube OAuth required only for video upload functionality.
 
 **cURL Example:**
 ```bash
-curl -X POST https://hindi-shorts-maker.preview.emergentagent.com/api/generate-video \
+curl -X POST https://glassmorphic-creator.preview.emergentagent.com/api/generate-video \
   -H "Content-Type: application/json" \
   -d '{"topic": "Your video topic here"}'
 ```
@@ -99,7 +99,7 @@ curl -X POST https://hindi-shorts-maker.preview.emergentagent.com/api/generate-v
 
 **cURL Example:**
 ```bash
-curl https://hindi-shorts-maker.preview.emergentagent.com/api/videos
+curl https://glassmorphic-creator.preview.emergentagent.com/api/videos
 ```
 
 ---
@@ -137,7 +137,7 @@ curl https://hindi-shorts-maker.preview.emergentagent.com/api/videos
 
 **cURL Example:**
 ```bash
-curl https://hindi-shorts-maker.preview.emergentagent.com/api/videos/fe68f922-e240-4669-ba41-f754e85d4401
+curl https://glassmorphic-creator.preview.emergentagent.com/api/videos/fe68f922-e240-4669-ba41-f754e85d4401
 ```
 
 ---
@@ -159,7 +159,7 @@ User is redirected to: `/callback?code=OAUTH_CODE&state=STATE`
 **cURL Example:**
 ```bash
 # Visit in browser (can't use cURL for OAuth)
-https://hindi-shorts-maker.preview.emergentagent.com/auth/google
+https://glassmorphic-creator.preview.emergentagent.com/auth/google
 ```
 
 **Required Scopes:**
@@ -235,7 +235,7 @@ Redirects to dashboard with authentication status
 
 **cURL Example:**
 ```bash
-curl -X POST "https://hindi-shorts-maker.preview.emergentagent.com/api/youtube/upload?video_id=fe68f922-e240-4669-ba41-f754e85d4401"
+curl -X POST "https://glassmorphic-creator.preview.emergentagent.com/api/youtube/upload?video_id=glassmorphic-creator"
 ```
 
 **Upload Details:**
@@ -267,7 +267,7 @@ curl -X POST "https://hindi-shorts-maker.preview.emergentagent.com/api/youtube/u
 
 **cURL Example:**
 ```bash
-curl https://hindi-shorts-maker.preview.emergentagent.com/
+curl https://glassmorphic-creator.preview.emergentagent.com/
 ```
 
 ---
@@ -288,7 +288,7 @@ curl https://hindi-shorts-maker.preview.emergentagent.com/
 
 **cURL Example:**
 ```bash
-curl https://hindi-shorts-maker.preview.emergentagent.com/health
+curl https://glassmorphic-creator.preview.emergentagent.com/health
 ```
 
 ---
@@ -340,7 +340,7 @@ curl https://hindi-shorts-maker.preview.emergentagent.com/health
 ### Generate Video
 ```bash
 # Start generation
-VIDEO_ID=$(curl -s -X POST https://hindi-shorts-maker.preview.emergentagent.com/api/generate-video \
+VIDEO_ID=$(curl -s -X POST https://glassmorphic-creator.preview.emergentagent.com/api/generate-video \
   -H "Content-Type: application/json" \
   -d '{"topic": "How steel is manufactured in India"}' \
   | jq -r '.id')
@@ -352,7 +352,7 @@ echo "Video ID: $VIDEO_ID"
 ```bash
 # Poll status every 30 seconds
 while true; do
-  STATUS=$(curl -s https://hindi-shorts-maker.preview.emergentagent.com/api/videos/$VIDEO_ID | jq -r '.status')
+  STATUS=$(curl -s https://glassmorphic-creator.preview.emergentagent.com/api/videos/$VIDEO_ID | jq -r '.status')
   echo "Status: $STATUS"
   if [ "$STATUS" = "completed" ] || [ "$STATUS" = "failed" ]; then
     break
@@ -363,7 +363,7 @@ done
 
 ### List All Videos
 ```bash
-curl -s https://hindi-shorts-maker.preview.emergentagent.com/api/videos | jq '.'
+curl -s https://glassmorphic-creator.preview.emergentagent.com/api/videos | jq '.'
 ```
 
 ---
@@ -482,23 +482,23 @@ sudo supervisorctl status fastapi
 
 ```bash
 # 1. Generate video
-curl -X POST https://hindi-shorts-maker.preview.emergentagent.com/api/generate-video \
+curl -X POST https://glassmorphic-creator.preview.emergentagent.com/api/generate-video \
   -H "Content-Type: application/json" \
   -d '{"topic": "How grinding wheels work"}'
 
 # 2. Get video ID from response
 
 # 3. Check status (wait 5-10 minutes)
-curl https://hindi-shorts-maker.preview.emergentagent.com/api/videos/{VIDEO_ID}
+curl https://glassmorphic-creator.preview.emergentagent.com/api/videos/{VIDEO_ID}
 
 # 4. When status = "completed", authenticate YouTube
-# Visit: https://hindi-shorts-maker.preview.emergentagent.com/auth/google
+# Visit: https://glassmorphic-creator.preview.emergentagent.com/auth/google
 
 # 5. Upload to YouTube
-curl -X POST "https://hindi-shorts-maker.preview.emergentagent.com/api/youtube/upload?video_id={VIDEO_ID}"
+curl -X POST "https://glassmorphic-creator.preview.emergentagent.com/api/youtube/upload?video_id={VIDEO_ID}"
 
 # 6. Check for YouTube URL
-curl https://hindi-shorts-maker.preview.emergentagent.com/api/videos/{VIDEO_ID}
+curl https://glassmorphic-creator.preview.emergentagent.com/api/videos/{VIDEO_ID}
 ```
 
 ---

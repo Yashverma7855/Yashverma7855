@@ -62,9 +62,9 @@ class SupabaseClient:
             return []
     
     async def list_videos(self, limit: int = 100) -> List[Dict[str, Any]]:
-        """List all videos."""
+        """List all videos with error details."""
         try:
-            result = self.client.table("videos").select("id,topic,status,video_url,youtube_url,created_at,updated_at").order("created_at", desc=True).limit(limit).execute()
+            result = self.client.table("videos").select("id,topic,status,script_hindi,video_url,youtube_url,error,created_at,updated_at").order("created_at", desc=True).limit(limit).execute()
             return result.data
         except Exception as e:
             logger.error(f"Error listing videos: {e}")

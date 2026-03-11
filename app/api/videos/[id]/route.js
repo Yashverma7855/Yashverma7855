@@ -1,16 +1,12 @@
 export async function GET(request, { params }) {
   try {
     const { id } = params
-    const backendUrl = process.env.NEXT_PUBLIC_FASTAPI_URL
+    // Use internal URL for server-to-server communication
+    const backendUrl = 'http://localhost:8001'
     
-    if (!backendUrl) {
-      return Response.json(
-        { error: 'Backend URL not configured' },
-        { status: 500 }
-      )
-    }
-    
-    const response = await fetch(`${backendUrl}/api/videos/${id}`)
+    const response = await fetch(`${backendUrl}/api/videos/${id}`, {
+      cache: 'no-store'
+    })
     const data = await response.json()
     return Response.json(data, { status: response.status })
   } catch (error) {
