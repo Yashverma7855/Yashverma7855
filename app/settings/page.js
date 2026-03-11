@@ -13,8 +13,15 @@ export default function Settings() {
   const [loading, setLoading] = useState(false)
 
   const handleYouTubeConnect = () => {
-    // Redirect to YouTube OAuth
-    window.location.href = 'http://localhost:8001/auth/google'
+    // Redirect to YouTube OAuth using environment variable
+    const backendUrl = process.env.NEXT_PUBLIC_FASTAPI_URL
+    
+    if (!backendUrl) {
+      alert('Backend URL not configured. Cannot connect to YouTube.')
+      return
+    }
+    
+    window.location.href = `${backendUrl}/auth/google`
   }
 
   return (
@@ -132,11 +139,11 @@ export default function Settings() {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Backend API</span>
-                    <span className="text-white font-mono">http://localhost:8001</span>
+                    <span className="text-white font-mono">{process.env.NEXT_PUBLIC_FASTAPI_URL || 'Not configured'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Frontend</span>
-                    <span className="text-white font-mono">http://localhost:3000</span>
+                    <span className="text-white">{typeof window !== 'undefined' ? window.location.origin : 'Loading...'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Database</span>

@@ -2,7 +2,17 @@ export async function POST(request) {
   try {
     const body = await request.json()
     
-    const response = await fetch('http://localhost:8001/api/generate-video', {
+    // Use environment variable for backend URL (no fallback for production safety)
+    const backendUrl = process.env.NEXT_PUBLIC_FASTAPI_URL
+    
+    if (!backendUrl) {
+      return Response.json(
+        { error: 'Backend URL not configured. Please set NEXT_PUBLIC_FASTAPI_URL environment variable.' },
+        { status: 500 }
+      )
+    }
+    
+    const response = await fetch(`${backendUrl}/api/generate-video`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
