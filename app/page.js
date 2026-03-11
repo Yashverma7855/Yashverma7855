@@ -20,16 +20,16 @@ const PIPELINE_STEPS = [
 ]
 
 const TOPIC_SUGGESTIONS = [
-  "How carbon fiber revolutionized the aerospace industry",
-  "The invention of stainless steel and its global impact",
-  "Discovery of silicon that sparked the computer revolution",
-  "How Kevlar was accidentally invented and saves lives",
-  "The story of graphene - world's strongest material",
-  "How titanium alloys changed modern engineering",
-  "The invention of vulcanized rubber by Charles Goodyear",
-  "How optical fiber cables connect the entire world",
-  "Discovery of lithium-ion batteries and energy revolution",
-  "The amazing invention of gorilla glass for smartphones"
+  "Banjo bolt - the tiny invention that saved millions of lives",
+  "How was jewelry making invented 5000 years ago",
+  "The invention of stainless steel that changed everything",
+  "Who invented carbon fiber and why",
+  "How was glass discovered by accident",
+  "The secret behind Kevlar - the accidental invention",
+  "Who invented the grinding wheel and when",
+  "How rubber was invented by Charles Goodyear",
+  "The discovery of titanium and its impact on aerospace",
+  "Who invented the ball bearing and how it changed machines"
 ]
 
 export default function Dashboard() {
@@ -194,13 +194,13 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-white">Generate New Short</h2>
-                  <p className="text-sm text-zinc-500">Enter a topic about material inventions & discoveries</p>
+                  <p className="text-sm text-zinc-500">Enter any topic - inventions, manufacturing, jewelry, materials, tools...</p>
                 </div>
               </div>
 
               <div className="relative mb-4">
                 <Input
-                  placeholder="e.g., How carbon fiber revolutionized the aerospace industry"
+                  placeholder="e.g., banjo bolt, jewelry making, carbon fiber, grinding wheel..."
                   value={topic}
                   onChange={(e) => { setTopic(e.target.value); setError('') }}
                   onKeyDown={(e) => e.key === 'Enter' && !loading && handleGenerate()}

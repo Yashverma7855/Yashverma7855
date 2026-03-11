@@ -104,12 +104,12 @@ class VideoAssembler:
                     }
                 }
             
-            # Load voiceover to get target duration
+            # Load voiceover to get target duration - video matches audio EXACTLY
             logger.info("Loading voiceover...")
             voiceover = AudioFileClip(voiceover_path)
-            target_duration = min(voiceover.duration, 60)  # Max 60 seconds
+            target_duration = voiceover.duration  # Video = Audio duration, no cap
             
-            logger.info(f"Target duration: {target_duration:.1f}s from {len(clips)} clip(s)")
+            logger.info(f"Target duration: {target_duration:.1f}s (matching audio exactly) from {len(clips)} clip(s)")
             
             # Graceful Degradation: Duplicate clips to fill target duration
             total_clip_duration = sum(c.duration for c in clips)

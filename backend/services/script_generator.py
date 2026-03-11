@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 class ScriptGenerator:
-    """Generate Hindi scripts using Google Gemini 2.0 Flash."""
+    """Generate Hindi scripts using Google Gemini with 5W storytelling format."""
     
     def __init__(self):
         api_key = os.getenv("GEMINI_API_KEY")
@@ -19,69 +19,91 @@ class ScriptGenerator:
         genai.configure(api_key=api_key)
         # Try available models in order of preference
         try:
-            self.model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
-            logger.info("✅ Gemini 3.1 Flash Lite initialized")
-        except:
+            self.model = genai.GenerativeModel('gemini-2.5-flash')
+            logger.info("✅ Gemini 2.5 Flash initialized")
+        except Exception:
             try:
-                self.model = genai.GenerativeModel('gemini-2.5-flash')
-                logger.info("✅ Gemini 2.5 Flash initialized (fallback)")
-            except:
-                try:
-                    self.model = genai.GenerativeModel('gemini-flash-latest')
-                    logger.info("✅ Gemini Flash Latest initialized (fallback)")
-                except:
-                    self.model = genai.GenerativeModel('gemini-pro-latest')
-                    logger.info("✅ Gemini Pro Latest initialized (fallback)")
+                self.model = genai.GenerativeModel('gemini-2.0-flash')
+                logger.info("✅ Gemini 2.0 Flash initialized (fallback)")
+            except Exception:
+                self.model = genai.GenerativeModel('gemini-pro-latest')
+                logger.info("✅ Gemini Pro Latest initialized (fallback)")
     
     async def generate_script(self, topic: str) -> Dict[str, Any]:
         """
-        Generate a 55-second viral Hindi script with Hook-Body-Payoff structure.
-        Also extracts 6 visual prompts for video generation.
+        Generate a 59-60 second viral Hindi script using the 5W storytelling format.
+        Works for ANY topic - inventions, manufacturing, materials, jewelry, tools, etc.
+        NEVER mentions any specific company or brand name.
         """
         try:
-            prompt = f"""You are an expert content creator for educational YouTube Shorts about material inventions and discoveries.
+            prompt = f"""You are an expert Hindi content creator for viral YouTube Shorts.
+Your job is to create fascinating educational scripts about ANY topic the user gives you.
 
-Create a 55-second viral script in Hindi (Devanagari script) about: "{topic}"
+TOPIC: "{topic}"
 
-REQUIREMENTS:
-1. Use Hook-Body-Payoff structure
-2. Write in conversational Hindi (Devanagari)
-3. Make it engaging, educational and viral-worthy
-4. Total duration: exactly 55 seconds when spoken
-5. Include fascinating facts about material inventions, discoveries, or manufacturing
-6. Focus on materials that changed the world (steel, plastic, silicon, carbon fiber, etc.)
-7. Can cover ANY material invention from ANY country
+═══════════════════════════════════════════
+SCRIPT RULES (MUST FOLLOW ALL):
+═══════════════════════════════════════════
 
-FORMAT YOUR RESPONSE AS JSON:
+1. LANGUAGE: Write entirely in Hindi (Devanagari script). Use conversational, engaging Hindi.
+
+2. DURATION: The script MUST be exactly 59-60 seconds when spoken at normal Hindi speaking pace.
+   - This means approximately 150-170 Hindi words
+   - NOT shorter, NOT longer. Exactly 59-60 seconds.
+
+3. STORYTELLING FORMAT (5W Structure - cover ALL five):
+   - WHEN was it invented/discovered? (exact year or era)
+   - WHO invented/discovered it? (person's name and background)
+   - WHY was it invented? (the problem it solved)
+   - WHERE was it invented? (country, city, lab)
+   - HOW did the world react? (impact, revolution it caused)
+
+4. STRUCTURE:
+   - HOOK (first 5 seconds): Start with a mind-blowing fact or question that grabs attention
+   - BODY (next 45 seconds): Cover the 5W story in a dramatic, engaging way
+   - PAYOFF (last 10 seconds): End with a surprising fact about its modern impact
+
+5. STRICTLY NO company names, NO brand names, NO business names.
+   Keep it 100% generic and educational. This is for GENERAL KNOWLEDGE, not promotion.
+
+6. Include at least 2 fascinating facts that most people don't know.
+
+7. The tone should be like a passionate teacher telling an amazing story to students.
+
+═══════════════════════════════════════════
+OUTPUT FORMAT (respond ONLY with this JSON):
+═══════════════════════════════════════════
+
 {{
-  "script": "The complete Hindi script in Devanagari",
+  "script": "The complete Hindi script in Devanagari (150-170 words, exactly 59-60 seconds)",
   "visual_prompts": [
-    "Visual prompt 1 for cinematic scene showing the material/invention",
-    "Visual prompt 2 for demonstrating the material's impact or manufacturing process",
-    "Visual prompt 3 for showing the real-world application or future potential"
+    "Cinematic visual prompt 1: Show the origin/invention moment (5 seconds)",
+    "Cinematic visual prompt 2: Show the manufacturing process or how it works (5 seconds)",
+    "Cinematic visual prompt 3: Show the modern impact or future application (5 seconds)"
   ],
   "caption_segments": [
-    "First caption line",
-    "Second caption line",
-    "Third caption line"
+    "Caption line 1 in Hindi",
+    "Caption line 2 in Hindi",
+    "Caption line 3 in Hindi",
+    "Caption line 4 in Hindi",
+    "Caption line 5 in Hindi"
   ]
 }}
 
-Make EXACTLY 3 visual prompts (not more, not less) that are:
-- Cinematic and visually striking
-- Show the material or its applications
-- Suitable for Luma Dream Machine generation
-- Each visual should be a distinct 5-second scene
+VISUAL PROMPT RULES:
+- Write EXACTLY 3 visual prompts in English (for AI video generation)
+- Each prompt should describe a cinematic 5-second scene
+- Use descriptive words: "close-up", "dramatic lighting", "slow motion", "aerial view"
+- NO text overlays, NO people's faces, focus on objects and processes
+- Make them visually stunning and suitable for Luma Dream Machine AI
 
-Examples of great topics:
-- How carbon fiber revolutionized aerospace industry
-- The invention of stainless steel and its impact
-- Discovery of silicon and the computer revolution
-- How plastic changed modern manufacturing
-- Kevlar invention and its life-saving applications
-"""
-            
-            logger.info(f"🧠 Generating script for topic: {topic}")
+CAPTION RULES:
+- Split the script into 5 caption segments (each ~12 seconds of speech)
+- Write captions in Hindi (Devanagari)
+
+Remember: Script must be EXACTLY 59-60 seconds. Count the words carefully."""
+
+            logger.info(f"🧠 Generating 5W script for topic: {topic}")
             response = self.model.generate_content(prompt)
             
             # Extract JSON from response
@@ -99,19 +121,26 @@ Examples of great topics:
                     "caption_segments": self._split_into_captions(text)
                 }
             
-            # Validate - should have exactly 2 prompts
-            if len(result["visual_prompts"]) < 2:
-                result["visual_prompts"].extend(
-                    self._generate_default_visual_prompts(topic)[len(result["visual_prompts"]):]
+            # Validate visual prompts - need at least 2, max 3
+            if len(result.get("visual_prompts", [])) < 2:
+                result["visual_prompts"] = self._generate_default_visual_prompts(topic)
+            
+            # Ensure we have exactly 3 visual prompts
+            visual_prompts = result["visual_prompts"][:3]
+            if len(visual_prompts) < 3:
+                visual_prompts.extend(
+                    self._generate_default_visual_prompts(topic)[len(visual_prompts):]
                 )
             
-            logger.info(f"✅ Script generated: {len(result['script'])} characters")
+            script = result.get("script", "")
+            word_count = len(script.split())
+            logger.info(f"✅ Script generated: {len(script)} chars, ~{word_count} words (target: 150-170)")
             
             return {
                 "success": True,
-                "script": result["script"],
-                "visual_prompts": result["visual_prompts"][:2],  # Only use 2 prompts
-                "caption_segments": result.get("caption_segments", [])
+                "script": script,
+                "visual_prompts": visual_prompts[:3],
+                "caption_segments": result.get("caption_segments", self._split_into_captions(script))
             }
             
         except Exception as e:
@@ -124,14 +153,22 @@ Examples of great topics:
     def _generate_default_visual_prompts(self, topic: str) -> List[str]:
         """Generate default visual prompts if AI doesn't provide them."""
         return [
-            f"Cinematic view of {topic} material discovery or invention moment",
-            f"Modern application or impact of {topic} in today's world"
+            f"Dramatic close-up of the invention moment of {topic}, cinematic lighting, historical setting",
+            f"Slow motion view of {topic} manufacturing process, industrial machinery, sparks and metal",
+            f"Modern application of {topic} in today's world, futuristic setting, clean technology"
         ]
     
-    def _split_into_captions(self, text: str, max_segments: int = 10) -> List[str]:
-        """Split text into caption segments."""
-        # Split by sentences or punctuation
-        sentences = re.split(r'[।।\.\?!]', text)
-        # Filter empty and limit
-        captions = [s.strip() for s in sentences if s.strip()][:max_segments]
-        return captions
+    def _split_into_captions(self, text: str, max_segments: int = 5) -> List[str]:
+        """Split text into caption segments for subtitles."""
+        sentences = re.split(r'[।!?]', text)
+        captions = [s.strip() for s in sentences if s.strip()]
+        
+        # Group into ~5 segments
+        if len(captions) > max_segments:
+            chunk_size = len(captions) // max_segments
+            grouped = []
+            for i in range(0, len(captions), chunk_size):
+                grouped.append('। '.join(captions[i:i+chunk_size]) + '।')
+            return grouped[:max_segments]
+        
+        return captions[:max_segments]
