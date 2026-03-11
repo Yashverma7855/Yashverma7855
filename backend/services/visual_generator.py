@@ -34,7 +34,7 @@ class VisualGenerator:
         Implements Exponential Backoff and Graceful Degradation.
         """
         try:
-            prompts_to_use = prompts[:2]
+            prompts_to_use = prompts[:3]
             logger.info(f"🎨 Generating {len(prompts_to_use)} video clips with Exponential Backoff...")
             
             clip_paths = []

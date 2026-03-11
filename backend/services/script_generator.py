@@ -57,7 +57,8 @@ FORMAT YOUR RESPONSE AS JSON:
   "script": "The complete Hindi script in Devanagari",
   "visual_prompts": [
     "Visual prompt 1 for cinematic scene showing the material/invention",
-    "Visual prompt 2 for demonstrating the material's impact or application"
+    "Visual prompt 2 for demonstrating the material's impact or manufacturing process",
+    "Visual prompt 3 for showing the real-world application or future potential"
   ],
   "caption_segments": [
     "First caption line",
@@ -66,7 +67,7 @@ FORMAT YOUR RESPONSE AS JSON:
   ]
 }}
 
-Make EXACTLY 2 visual prompts (not more) that are:
+Make EXACTLY 3 visual prompts (not more, not less) that are:
 - Cinematic and visually striking
 - Show the material or its applications
 - Suitable for Luma Dream Machine generation

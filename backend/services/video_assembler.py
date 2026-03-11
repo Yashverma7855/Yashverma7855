@@ -1,20 +1,18 @@
 import os
 import logging
 import asyncio
-import aiofiles
 from typing import Dict, List, Any
-import json
 
 logger = logging.getLogger(__name__)
 
 
 class VideoAssembler:
-    """Assemble final video using MoviePy with Graceful Degradation support."""
+    """Assemble final video using MoviePy 2.x with Graceful Degradation support."""
     
     def __init__(self):
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
-        logger.info("✅ VideoAssembler initialized with Graceful Degradation support")
+        logger.info("✅ VideoAssembler initialized (MoviePy 2.x) with Graceful Degradation")
     
     async def assemble_video(
         self,
@@ -26,15 +24,11 @@ class VideoAssembler:
     ) -> Dict[str, Any]:
         """
         Assemble final 60-second video with Graceful Degradation.
-        
-        If fewer clips than expected:
-        - Duplicate existing successful clips to fill the required duration
-        - Loop clips to match voiceover length
+        If fewer clips than expected, duplicate existing clips to fill duration.
         """
         try:
             logger.info(f"🎬 Assembling final video with {len(video_clips)} clips...")
             
-            # Validate inputs
             valid_clips = [c for c in video_clips if os.path.exists(c)]
             if not valid_clips:
                 return {
@@ -50,15 +44,9 @@ class VideoAssembler:
             if len(valid_clips) < len(video_clips):
                 logger.warning(f"⚠️ Only {len(valid_clips)}/{len(video_clips)} clip files exist. Graceful degradation active.")
             
-            # Run MoviePy in thread to avoid blocking
             result = await asyncio.to_thread(
-                self._assemble_sync,
-                video_id,
-                valid_clips,
-                voiceover_path,
-                topic
+                self._assemble_sync, video_id, valid_clips, voiceover_path, topic
             )
-            
             return result
             
         except Exception as e:
@@ -83,11 +71,11 @@ class VideoAssembler:
         topic: str
     ) -> Dict[str, Any]:
         """
-        Synchronous video assembly with MoviePy.
+        Synchronous video assembly with MoviePy 2.x API.
         Implements clip duplication for graceful degradation.
         """
         try:
-            from moviepy.editor import (
+            from moviepy import (
                 VideoFileClip,
                 AudioFileClip,
                 concatenate_videoclips,
@@ -145,27 +133,27 @@ class VideoAssembler:
             logger.info("Concatenating clips...")
             final_video = concatenate_videoclips(clips_to_concat, method="compose")
             
-            # Trim to match voiceover duration
-            final_video = final_video.subclip(0, min(final_video.duration, target_duration))
+            # Trim to match voiceover duration (MoviePy 2.x uses subclipped)
+            final_video = final_video.subclipped(0, min(final_video.duration, target_duration))
             
-            # Set audio
+            # Set audio (MoviePy 2.x uses with_audio)
             logger.info("Setting audio track...")
-            final_video = final_video.set_audio(voiceover.subclip(0, target_duration))
+            trimmed_audio = voiceover.subclipped(0, target_duration)
+            final_video = final_video.with_audio(trimmed_audio)
             
             # Add watermark text
             logger.info("Adding AI-Generated watermark...")
             try:
                 watermark = TextClip(
-                    "AI-Generated",
-                    fontsize=18,
+                    text="AI-Generated",
+                    font_size=18,
                     color='white',
                     font='Arial'
-                ).set_position(('left', 'top')).set_duration(target_duration).set_opacity(0.5)
+                ).with_position(('left', 'top')).with_duration(target_duration).with_opacity(0.5)
                 
                 final_video = CompositeVideoClip([final_video, watermark])
             except Exception as wm_error:
                 logger.warning(f"⚠️ Watermark failed (non-critical): {wm_error}")
-                # Continue without watermark - non-critical failure
             
             # Export
             output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
@@ -178,22 +166,22 @@ class VideoAssembler:
                 fps=30,
                 preset='medium',
                 threads=4,
-                logger=None  # Suppress moviepy progress bars
+                logger=None
             )
             
             # Close clips to free memory
             for clip in clips:
                 try:
                     clip.close()
-                except:
+                except Exception:
                     pass
             try:
                 voiceover.close()
-            except:
+            except Exception:
                 pass
             try:
                 final_video.close()
-            except:
+            except Exception:
                 pass
             
             file_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
@@ -203,7 +191,9 @@ class VideoAssembler:
                 "success": True,
                 "video_path": output_path,
                 "duration": target_duration,
-                "file_size": file_size
+                "file_size": file_size,
+                "clips_used": len(clips),
+                "clips_extended_to": len(clips_to_concat) if len(clips_to_concat) > len(clips) else None
             }
             
         except Exception as e:

@@ -1,6 +1,7 @@
 from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import Optional, List
@@ -40,6 +41,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+# Mount static files for video serving
+app.mount("/videos-static", StaticFiles(directory="/app/backend/temp"), name="videos-static")
 
 # CORS Configuration
 app.add_middleware(
@@ -184,11 +188,19 @@ async def generate_video_pipeline(video_id: str, topic: str):
         result = await video_generator.generate_complete_video(video_id, topic)
         
         if result["success"]:
+            # Convert local path to servable URL
+            video_path = result.get("video_url", "")
+            if video_path and os.path.exists(video_path):
+                filename = os.path.basename(video_path)
+                video_url = f"/api/video-file/{filename}"
+            else:
+                video_url = video_path
+            
             # Update Supabase with completion
             update_data = {
                 "status": "completed",
                 "script_hindi": result.get("script"),
-                "video_url": result.get("video_url"),
+                "video_url": video_url,
                 "updated_at": datetime.utcnow().isoformat()
             }
             await supabase_client.update_video(video_id, update_data)
@@ -225,6 +237,20 @@ async def generate_video_pipeline(video_id: str, topic: str):
             })
         except Exception as update_error:
             logger.error(f"Failed to update error status: {update_error}")
+
+
+@app.get("/api/video-file/{filename}")
+async def serve_video_file(filename: str):
+    """Serve generated video files."""
+    file_path = os.path.join("/app/backend/temp", filename)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Video file not found")
+    return FileResponse(
+        file_path,
+        media_type="video/mp4",
+        headers={"Accept-Ranges": "bytes"}
+    )
+
 
 
 @app.get("/api/videos", response_model=List[VideoStatus])

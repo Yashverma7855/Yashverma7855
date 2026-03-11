@@ -297,7 +297,7 @@ export default function Gallery() {
                               )}
                             </div>
 
-                            {/* Revenue Badge */}
+                            {/* Revenue Badge + Credits Used */}
                             {video.status === 'completed' && (
                               <div className="flex items-center gap-2 mb-4">
                                 <div className="flex-1 glass-card rounded-lg p-2.5 flex items-center gap-2">
@@ -316,6 +316,19 @@ export default function Gallery() {
                                 </div>
                               </div>
                             )}
+
+                            {/* Credits Used Badge - visible on all cards */}
+                            <div className="flex items-center gap-2 mb-4">
+                              <div className="w-full glass-card rounded-lg p-2 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Zap className="w-3 h-3 text-yellow-400" />
+                                  <span className="text-[10px] text-zinc-500">Credits Used</span>
+                                </div>
+                                <span className="text-xs font-mono font-semibold text-yellow-400">
+                                  {video.status === 'completed' ? '~$1.80' : video.status === 'failed' ? '~$0.30' : '...'}
+                                </span>
+                              </div>
+                            </div>
 
                             {/* Actions */}
                             <div className="flex gap-2">
