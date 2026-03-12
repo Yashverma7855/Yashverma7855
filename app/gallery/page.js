@@ -10,7 +10,8 @@ import {
   Play, Pause, Calendar, TrendingUp, DollarSign, Youtube, Home,
   RefreshCw, Film, Zap, LayoutGrid, Settings, XCircle,
   ExternalLink, AlertTriangle, Clock, CheckCircle2,
-  X, Volume2, VolumeX, Download, FileText, Trash2
+  X, Volume2, VolumeX, Download, FileText, Trash2,
+  Package, Hash
 } from 'lucide-react'
 
 // ═══════════════════════════════════════════════════════
@@ -187,6 +188,17 @@ function VideoPlayerModal({ video, onClose }) {
   const [showSubtitles, setShowSubtitles] = useState(true)
   const [isLoaded, setIsLoaded] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [seoData, setSeoData] = useState(null)
+
+  // Fetch SEO data
+  useEffect(() => {
+    if (video?.id) {
+      fetch(`/api/backend/videos/${video.id}/seo`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => setSeoData(data))
+        .catch(() => {})
+    }
+  }, [video?.id])
 
   // Parse script into subtitle segments
   const subtitleSegments = (() => {
@@ -449,6 +461,46 @@ function VideoPlayerModal({ video, onClose }) {
                   {video.script_hindi}
                 </p>
               </div>
+            </div>
+          </details>
+        )}
+
+        {/* SEO Metadata Section */}
+        {seoData && (
+          <details className="border-t border-white/5">
+            <summary className="p-4 text-xs text-zinc-400 cursor-pointer hover:text-violet-400 transition-colors flex items-center gap-2">
+              <Hash className="w-3.5 h-3.5" />
+              SEO Metadata (Title, Tags, Description)
+            </summary>
+            <div className="px-4 pb-4 space-y-3">
+              <div className="bg-white/[0.02] rounded-xl p-4 border border-white/5">
+                <div className="mb-3">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Viral Title</span>
+                  <p className="text-sm font-semibold text-violet-400 mt-1">{seoData.viral_title}</p>
+                </div>
+                <div className="mb-3">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Description</span>
+                  <p className="text-xs text-zinc-300 mt-1 whitespace-pre-wrap">{seoData.description}</p>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Hashtags</span>
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {(seoData.hashtags || []).map((tag, i) => (
+                      <span key={i} className="text-xs bg-violet-500/10 text-violet-400 px-2 py-0.5 rounded-full border border-violet-500/20">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => window.open(`/api/backend/videos/${video.id}/download-seo`, '_blank')}
+                className="w-full h-9 bg-gradient-to-r from-violet-600/20 to-pink-600/20 text-violet-400 border border-violet-500/20 hover:from-violet-600/30 hover:to-pink-600/30 text-xs"
+              >
+                <Package className="w-3.5 h-3.5 mr-2" />
+                Download SEO Package (.zip)
+              </Button>
             </div>
           </details>
         )}
@@ -753,16 +805,29 @@ export default function Gallery() {
                             </div>
 
                             {/* Actions */}
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 flex-wrap">
                               {video.status === 'completed' && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => setSelectedVideo(video)}
-                                  className="flex-1 h-8 bg-gradient-to-r from-cyan-600/20 to-violet-600/20 text-cyan-400 border border-cyan-500/20 hover:from-cyan-600/30 hover:to-violet-600/30 text-xs"
-                                >
-                                  <Play className="w-3 h-3 mr-1.5" />
-                                  Watch with Audio
-                                </Button>
+                                <>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => setSelectedVideo(video)}
+                                    className="flex-1 h-8 bg-gradient-to-r from-cyan-600/20 to-violet-600/20 text-cyan-400 border border-cyan-500/20 hover:from-cyan-600/30 hover:to-violet-600/30 text-xs"
+                                  >
+                                    <Play className="w-3 h-3 mr-1.5" />
+                                    Watch
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => {
+                                      window.open(`/api/backend/videos/${video.id}/download-seo`, '_blank')
+                                    }}
+                                    className="h-8 bg-gradient-to-r from-violet-600/20 to-pink-600/20 text-violet-400 border border-violet-500/20 hover:from-violet-600/30 hover:to-pink-600/30 text-xs"
+                                    title="Download video + SEO package (.zip)"
+                                  >
+                                    <Package className="w-3 h-3 mr-1.5" />
+                                    SEO Pack
+                                  </Button>
+                                </>
                               )}
                               {video.status === 'processing' && (
                                 <Button

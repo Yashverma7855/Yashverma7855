@@ -12,6 +12,10 @@ from datetime import datetime, timedelta
 import asyncio
 import traceback
 import glob
+import json
+import zipfile
+import io
+import re
 
 from services.video_generator import VideoGenerator
 from services.supabase_client import supabase_client
@@ -321,6 +325,125 @@ async def serve_video_file(filename: str, request: Request):
             "Cache-Control": "public, max-age=3600",
         }
     )
+
+
+@app.get("/api/videos/{video_id}/seo")
+async def get_video_seo(video_id: str):
+    """Get SEO metadata for a video."""
+    try:
+        seo_path = os.path.join("/app/backend/temp", f"{video_id}_seo.json")
+        if os.path.exists(seo_path):
+            with open(seo_path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        
+        # Fallback: generate basic SEO from video data
+        video = await supabase_client.get_video(video_id)
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found")
+        
+        return {
+            "topic": video.get("topic", ""),
+            "viral_title": f"{video.get('topic', 'Video')} का असली सच! 😱",
+            "description": f"Hindi video about {video.get('topic', '')}\n\n⚠️ AI-Generated / एआई-निर्मित",
+            "hashtags": ["#Shorts", "#HindiTech", "#Facts", "#ViralShorts"],
+            "script": video.get("script_hindi", "")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting SEO data: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/videos/{video_id}/download-seo")
+async def download_with_seo(video_id: str):
+    """Download a ZIP containing the video + SEO metadata text file."""
+    from starlette.responses import StreamingResponse
+    
+    try:
+        video = await supabase_client.get_video(video_id)
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found")
+        
+        if video["status"] != "completed":
+            raise HTTPException(status_code=400, detail="Video not completed yet")
+        
+        # Find the video file
+        video_filename = f"{video_id}_final.mp4"
+        video_path = os.path.join("/app/backend/temp", video_filename)
+        
+        if not os.path.exists(video_path):
+            raise HTTPException(status_code=404, detail="Video file not found")
+        
+        # Load SEO data
+        seo_path = os.path.join("/app/backend/temp", f"{video_id}_seo.json")
+        if os.path.exists(seo_path):
+            with open(seo_path, 'r', encoding='utf-8') as f:
+                seo_data = json.load(f)
+        else:
+            seo_data = {
+                "topic": video.get("topic", ""),
+                "viral_title": f"{video.get('topic', 'Video')} का असली सच! 😱",
+                "description": f"Hindi video about {video.get('topic', '')}\n\n⚠️ AI-Generated",
+                "hashtags": ["#Shorts", "#HindiTech", "#Facts", "#ViralShorts"],
+            }
+        
+        # Build SEO text file content
+        hashtags_str = ' '.join(seo_data.get("hashtags", []))
+        seo_text = f"""═══════════════════════════════════════════
+🎬 YouTube Shorts SEO Package
+═══════════════════════════════════════════
+
+📌 TITLE (paste in YouTube):
+{seo_data.get('viral_title', video.get('topic', ''))}
+
+📝 DESCRIPTION (paste in YouTube):
+{seo_data.get('description', '')}
+
+{hashtags_str}
+
+⚠️ This video is AI-Generated / एआई-निर्मित
+
+═══════════════════════════════════════════
+📜 FULL SCRIPT:
+═══════════════════════════════════════════
+{seo_data.get('script', video.get('script_hindi', ''))}
+
+═══════════════════════════════════════════
+🏷️ HASHTAGS:
+{hashtags_str}
+
+📊 TOPIC: {seo_data.get('topic', video.get('topic', ''))}
+🗓️ Generated: {video.get('created_at', '')}
+"""
+        
+        # Create ZIP in memory
+        zip_buffer = io.BytesIO()
+        topic_slug = re.sub(r'[^a-zA-Z0-9]', '_', video.get('topic', 'video'))[:30]
+        
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+            # Add video file
+            zf.write(video_path, f"{topic_slug}_short.mp4")
+            # Add SEO text file
+            zf.writestr(f"{topic_slug}_seo.txt", seo_text)
+        
+        zip_buffer.seek(0)
+        
+        return StreamingResponse(
+            zip_buffer,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{topic_slug}_seo_package.zip"'
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error creating SEO download: {e}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @app.get("/api/videos")

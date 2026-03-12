@@ -69,7 +69,7 @@ class VisualGenerator:
             prompts_to_use = prompts[:6]
             # Ensure exactly 6 prompts
             while len(prompts_to_use) < 6:
-                prompts_to_use.append(f"Abstract cinematic scene related to industrial manufacturing")
+                prompts_to_use.append("Abstract cinematic scene related to industrial manufacturing")
             
             logger.info(f"🎨 Generating {len(prompts_to_use)} visual assets...")
             

@@ -49,6 +49,14 @@ const nextConfig = {
         destination: 'http://localhost:8001/api/videos',
       },
       {
+        source: '/api/backend/videos/:id/seo',
+        destination: 'http://localhost:8001/api/videos/:id/seo',
+      },
+      {
+        source: '/api/backend/videos/:id/download-seo',
+        destination: 'http://localhost:8001/api/videos/:id/download-seo',
+      },
+      {
         source: '/api/backend/videos/:id',
         destination: 'http://localhost:8001/api/videos/:id',
       },

@@ -81,7 +81,12 @@ class ScriptGenerator:
                     "success": True,
                     "script": result["script"],
                     "visual_prompts": result["visual_prompts"][:6],
-                    "caption_segments": result.get("caption_segments", self._split_into_captions(result["script"]))
+                    "caption_segments": result.get("caption_segments", self._split_into_captions(result["script"])),
+                    "seo": {
+                        "viral_title": result.get("viral_title", f"{topic} का असली सच! 😱"),
+                        "description": result.get("description", f"Hindi video about {topic}\n\n⚠️ This video is AI-Generated / एआई-निर्मित"),
+                        "hashtags": result.get("hashtags", ["#Shorts", "#HindiTech", "#Facts", "#ViralShorts", f"#{topic.replace(' ', '')}"])
+                    }
                 }
             
             return {"success": False, "error": "Failed to parse script response"}
@@ -194,7 +199,10 @@ OUTPUT FORMAT (respond ONLY with this JSON):
     "Caption line 4 in Hindi",
     "Caption line 5 in Hindi",
     "Caption line 6 in Hindi (payoff)"
-  ]
+  ],
+  "viral_title": "Hinglish title under 50 chars with emoji, e.g. 'माचिस का असली सच! 😱'",
+  "description": "2-3 line Hinglish YouTube description with curiosity hook",
+  "hashtags": ["#Shorts", "#HindiTech", "#Facts", "#ViralShorts", "#TopicTag"]
 }}
 
 VISUAL PROMPT RULES:
@@ -206,7 +214,12 @@ VISUAL PROMPT RULES:
 
 CAPTION RULES:
 - Split into 6 segments (~10 seconds each)
-- Write in Hinglish (Devanagari)"""
+- Write in Hinglish (Devanagari)
+
+SEO RULES:
+- viral_title: Hinglish, under 50 characters, with emoji. Focus on curiosity/shock.
+- description: 2-3 line Hinglish YouTube description. Include a curiosity hook + "AI-Generated" disclaimer.
+- hashtags: EXACTLY 5 hashtags. Must include #Shorts. Make them relevant to the topic."""
     
     def _generate_default_visual_prompts(self, topic: str) -> List[str]:
         """Generate 6 default visual prompts for unique scenes."""

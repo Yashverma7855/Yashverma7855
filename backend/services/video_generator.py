@@ -70,8 +70,26 @@ class VideoGenerator:
             script = script_result["script"]
             visual_prompts = script_result["visual_prompts"]
             caption_segments = script_result.get("caption_segments", [])
+            seo_data = script_result.get("seo", {})
             
             logger.info(f"✅ Script generated: {len(script)} chars, {len(visual_prompts)} visual prompts")
+            
+            # Save SEO metadata to file
+            if seo_data:
+                try:
+                    import json
+                    seo_path = os.path.join(self.temp_dir, f"{video_id}_seo.json")
+                    with open(seo_path, 'w', encoding='utf-8') as f:
+                        json.dump({
+                            "topic": topic,
+                            "viral_title": seo_data.get("viral_title", ""),
+                            "description": seo_data.get("description", ""),
+                            "hashtags": seo_data.get("hashtags", []),
+                            "script": script
+                        }, f, ensure_ascii=False, indent=2)
+                    logger.info(f"✅ SEO metadata saved: {seo_path}")
+                except Exception as seo_err:
+                    logger.warning(f"⚠️ SEO file save failed: {seo_err}")
             
             # ── Step 2: Generate Voiceover ───────────────────────────────
             logger.info("🎙️ Step 2/4: Generating voiceover with ElevenLabs...")
