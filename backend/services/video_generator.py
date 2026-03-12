@@ -96,22 +96,22 @@ class VideoGenerator:
             logger.info(f"✅ Voiceover generated: {voiceover_path}")
             
             # ── Step 3: Generate Visual Clips ────────────────────────────
-            logger.info("🎨 Step 3/4: Generating video clips with fal.ai...")
+            logger.info("🎨 Step 3/4: Generating visuals with Veo + Imagen...")
             await self._update_step(video_id, "video_clips")
             
             visual_result = await self.visual_gen.generate_clips(visual_prompts, video_id)
             
             if not visual_result["success"]:
-                error_msg = visual_result.get("error", "Video clip generation failed")
-                await self._update_step(video_id, "video_clips", is_error=True, error_msg=f"fal.ai: {error_msg}")
+                error_msg = visual_result.get("error", "Visual generation failed")
+                await self._update_step(video_id, "video_clips", is_error=True, error_msg=f"Google AI: {error_msg}")
                 return {
                     "success": False,
-                    "error": f"Video clip generation failed: {error_msg}",
+                    "error": f"Visual generation failed: {error_msg}",
                     "failed_step": "video_clips",
                     "script": script
                 }
             
-            video_clips = visual_result["clip_paths"]
+            video_clips = visual_result["clip_paths"]  # List of {path, type}
             partial = visual_result.get("partial_failure", False)
             
             if partial:
@@ -147,7 +147,8 @@ class VideoGenerator:
             # ── AUTO-CLEANUP ─────────────────────────────────────────────
             logger.info("🧹 Cleaning up temporary files...")
             try:
-                for clip_path in video_clips:
+                for clip in video_clips:
+                    clip_path = clip.get("path", clip) if isinstance(clip, dict) else clip
                     if os.path.exists(clip_path):
                         os.remove(clip_path)
                 if os.path.exists(voiceover_path):

@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 class VoiceGenerator:
-    """Generate Hindi voiceover using ElevenLabs with paid subscription."""
+    """Generate Hindi voiceover using ElevenLabs with native Hindi voice (Prem)."""
     
     def __init__(self):
         api_key = os.getenv("ELEVENLABS_API_KEY")
@@ -18,36 +18,51 @@ class VoiceGenerator:
         self.client = ElevenLabs(api_key=api_key)
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
-        logger.info("✅ ElevenLabs client initialized with PAID subscription")
+        
+        # Prem - Native Hindi Male Voice (Warm, Connectable and Clear)
+        self.voice_id = "sY2peC9GbHX8NCy5enOe"
+        
+        logger.info("✅ ElevenLabs initialized with Prem voice (Hindi native)")
     
     async def generate_voiceover(self, text: str, video_id: str) -> Dict[str, Any]:
         """
-        Generate high-bitrate Hindi MP3 voiceover with ElevenLabs paid plan.
-        
-        Uses multilingual voices that support Hindi.
+        Generate Hindi voiceover using Prem voice (native Hindi male).
+        Falls back to Adam if Prem is unavailable.
         """
         try:
-            logger.info("🎙️ Generating voiceover with ElevenLabs (PAID)...")
+            logger.info("🎙️ Generating voiceover with ElevenLabs (Prem - Hindi)...")
             
-            # Use a multilingual voice that supports Hindi
-            # Adam is a multilingual voice that works well with Hindi
-            voice_id = "pNInz6obpgDQGcFmaJgB"  # Adam - multilingual
+            voice_id = self.voice_id
             
-            logger.info(f"Using voice ID: {voice_id} for Hindi text")
-            
-            # Generate audio with high quality settings
-            audio_generator = self.client.text_to_speech.convert(
-                text=text,
-                voice_id=voice_id,
-                model_id="eleven_multilingual_v2",
-                voice_settings=VoiceSettings(
-                    stability=0.5,
-                    similarity_boost=0.75,
-                    style=0.0,
-                    use_speaker_boost=True
-                ),
-                output_format="mp3_44100_128"  # High bitrate for quality
-            )
+            try:
+                audio_generator = self.client.text_to_speech.convert(
+                    text=text,
+                    voice_id=voice_id,
+                    model_id="eleven_multilingual_v2",
+                    voice_settings=VoiceSettings(
+                        stability=0.5,
+                        similarity_boost=0.75,
+                        style=0.0,
+                        use_speaker_boost=True
+                    ),
+                    output_format="mp3_44100_128"
+                )
+            except Exception as voice_error:
+                # Fallback to Adam if Prem voice is not accessible
+                logger.warning(f"⚠️ Prem voice failed ({voice_error}), falling back to Adam...")
+                voice_id = "pNInz6obpgDQGcFmaJgB"
+                audio_generator = self.client.text_to_speech.convert(
+                    text=text,
+                    voice_id=voice_id,
+                    model_id="eleven_multilingual_v2",
+                    voice_settings=VoiceSettings(
+                        stability=0.5,
+                        similarity_boost=0.75,
+                        style=0.0,
+                        use_speaker_boost=True
+                    ),
+                    output_format="mp3_44100_128"
+                )
             
             # Collect audio data
             audio_data = b""

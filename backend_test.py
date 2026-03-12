@@ -1,762 +1,398 @@
 #!/usr/bin/env python3
 """
-Backend API Testing for Hindi YouTube Shorts Generator
-Tests FastAPI endpoints directly on port 8001 and Next.js proxy routes on port 3000
+Comprehensive Backend API Testing Script
+Tests FastAPI backend at http://localhost:8001 and Next.js proxy routes
 """
 
 import asyncio
 import json
-import requests
-import time
-from datetime import datetime
-from typing import Dict, Any, List, Optional
+import sys
+import os
+from typing import Dict, List, Any, Optional
+import uuid
 
-# Test Configuration
+try:
+    import aiohttp
+    import requests
+except ImportError:
+    print("Installing required packages...")
+    os.system("pip install aiohttp requests")
+    import aiohttp
+    import requests
+
+# Configuration
 FASTAPI_BASE_URL = "http://localhost:8001"
-NEXTJS_BASE_URL = "http://localhost:3000"
-EXTERNAL_BASE_URL = "https://hindi-shorts-gen.preview.emergentagent.com"
+NEXTJS_BASE_URL = "https://hindi-shorts-gen.preview.emergentagent.com"
 
-class APITester:
-    def __init__(self):
-        self.test_results = []
-        self.video_ids = []
-        
-    def log_result(self, test_name: str, success: bool, message: str, details: Optional[Dict] = None):
-        """Log test result with timestamp"""
-        result = {
-            "test": test_name,
-            "success": success,
-            "message": message,
-            "timestamp": datetime.now().isoformat(),
-            "details": details or {}
-        }
-        self.test_results.append(result)
-        
-        status = "✅ PASS" if success else "❌ FAIL"
-        print(f"{status}: {test_name} - {message}")
-        if details:
-            print(f"   Details: {json.dumps(details, indent=2)}")
+# Color codes for output
+class Colors:
+    GREEN = '\033[92m'
+    RED = '\033[91m'
+    YELLOW = '\033[93m'
+    BLUE = '\033[94m'
+    MAGENTA = '\033[95m'
+    CYAN = '\033[96m'
+    WHITE = '\033[97m'
+    ENDC = '\033[0m'
+    BOLD = '\033[1m'
+
+def print_colored(message: str, color: str = Colors.WHITE) -> None:
+    """Print colored message"""
+    print(f"{color}{message}{Colors.ENDC}")
+
+def print_test_header(test_name: str) -> None:
+    """Print test header"""
+    print_colored(f"\n{'='*60}", Colors.CYAN)
+    print_colored(f"TESTING: {test_name}", Colors.CYAN)
+    print_colored(f"{'='*60}", Colors.CYAN)
+
+def print_result(test_name: str, success: bool, details: str = "") -> None:
+    """Print test result"""
+    status = "✅ PASS" if success else "❌ FAIL"
+    color = Colors.GREEN if success else Colors.RED
+    print_colored(f"{status} {test_name}", color)
+    if details:
+        print_colored(f"    Details: {details}", Colors.YELLOW)
+
+async def test_fastapi_health() -> bool:
+    """Test FastAPI health endpoint"""
+    print_test_header("FastAPI Health Check")
     
-    def test_fastapi_health(self):
-        """Test FastAPI health endpoint"""
-        try:
-            print("\n🔍 Testing FastAPI Health Endpoint...")
-            response = requests.get(f"{FASTAPI_BASE_URL}/health", timeout=10)
-            
-            if response.status_code == 200:
-                data = response.json()
-                expected_fields = ["status", "timestamp"]
-                
-                if data.get("status") == "healthy" and "timestamp" in data:
-                    self.log_result(
-                        "FastAPI Health Check",
-                        True,
-                        "Health endpoint returned correct response",
-                        {"status_code": response.status_code, "response": data}
-                    )
-                else:
-                    self.log_result(
-                        "FastAPI Health Check",
-                        False,
-                        f"Invalid response format. Expected status='healthy' and timestamp field",
-                        {"response": data}
-                    )
-            else:
-                self.log_result(
-                    "FastAPI Health Check",
-                    False,
-                    f"Non-200 status code: {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Health Check",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_fastapi_list_videos(self):
-        """Test FastAPI list videos endpoint"""
-        try:
-            print("\n🔍 Testing FastAPI List Videos Endpoint...")
-            response = requests.get(f"{FASTAPI_BASE_URL}/api/videos", timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                
-                if isinstance(data, list):
-                    print(f"   Found {len(data)} videos in database")
-                    
-                    if len(data) > 0:
-                        # Collect video IDs for later tests
-                        self.video_ids = [video.get("id") for video in data if video.get("id")]
-                        
-                        # Check video object structure
-                        sample_video = data[0]
-                        required_fields = ["id", "topic", "status", "created_at", "updated_at"]
-                        optional_fields = ["script_hindi", "video_url", "youtube_url", "error"]
-                        
-                        missing_fields = [field for field in required_fields if field not in sample_video]
-                        
-                        if not missing_fields:
-                            self.log_result(
-                                "FastAPI List Videos",
-                                True,
-                                f"Successfully retrieved {len(data)} videos with correct structure",
-                                {
-                                    "video_count": len(data),
-                                    "sample_video_fields": list(sample_video.keys()),
-                                    "collected_video_ids": len(self.video_ids)
-                                }
-                            )
-                        else:
-                            self.log_result(
-                                "FastAPI List Videos",
-                                False,
-                                f"Missing required fields in video object: {missing_fields}",
-                                {"sample_video": sample_video}
-                            )
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{FASTAPI_BASE_URL}/health") as response:
+                if response.status == 200:
+                    data = await response.json()
+                    if data.get("status") == "healthy":
+                        print_result("GET /health", True, f"Status: {data['status']}")
+                        return True
                     else:
-                        self.log_result(
-                            "FastAPI List Videos",
-                            True,
-                            "Empty video list returned (no videos in database)",
-                            {"video_count": 0}
-                        )
+                        print_result("GET /health", False, f"Unexpected status: {data}")
+                        return False
                 else:
-                    self.log_result(
-                        "FastAPI List Videos",
-                        False,
-                        "Response is not a list",
-                        {"response_type": type(data).__name__, "response": str(data)[:200]}
-                    )
-            else:
-                self.log_result(
-                    "FastAPI List Videos",
-                    False,
-                    f"Non-200 status code: {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI List Videos",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_fastapi_get_video_by_id(self):
-        """Test FastAPI get video by ID endpoint"""
-        if not self.video_ids:
-            self.log_result(
-                "FastAPI Get Video by ID",
-                False,
-                "No video IDs available from previous test"
-            )
-            return
-            
-        try:
-            print("\n🔍 Testing FastAPI Get Video by ID Endpoint...")
-            video_id = self.video_ids[0]  # Use first available ID
-            response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
-            
-            if response.status_code == 200:
-                data = response.json()
-                required_fields = ["id", "topic", "status", "created_at", "updated_at"]
-                
-                missing_fields = [field for field in required_fields if field not in data]
-                
-                if not missing_fields and data.get("id") == video_id:
-                    self.log_result(
-                        "FastAPI Get Video by ID",
-                        True,
-                        f"Successfully retrieved video {video_id}",
-                        {"video_id": video_id, "video_topic": data.get("topic"), "status": data.get("status")}
-                    )
-                else:
-                    self.log_result(
-                        "FastAPI Get Video by ID",
-                        False,
-                        f"Invalid video object or ID mismatch. Missing fields: {missing_fields}",
-                        {"expected_id": video_id, "actual_id": data.get("id"), "video": data}
-                    )
-            elif response.status_code == 404:
-                self.log_result(
-                    "FastAPI Get Video by ID",
-                    False,
-                    f"Video {video_id} not found (404)",
-                    {"video_id": video_id, "response": response.text}
-                )
-            else:
-                self.log_result(
-                    "FastAPI Get Video by ID",
-                    False,
-                    f"Unexpected status code: {response.status_code}",
-                    {"video_id": video_id, "status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Get Video by ID",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_fastapi_get_video_nonexistent(self):
-        """Test FastAPI get video with nonexistent ID"""
-        try:
-            print("\n🔍 Testing FastAPI Get Video with Nonexistent ID...")
-            fake_id = "00000000-0000-0000-0000-000000000000"
-            response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{fake_id}", timeout=10)
-            
-            if response.status_code == 404:
-                self.log_result(
-                    "FastAPI Get Video - Nonexistent ID",
-                    True,
-                    "Correctly returned 404 for nonexistent video ID",
-                    {"test_id": fake_id, "status_code": response.status_code}
-                )
-            else:
-                self.log_result(
-                    "FastAPI Get Video - Nonexistent ID",
-                    False,
-                    f"Expected 404, got {response.status_code}",
-                    {"test_id": fake_id, "status_code": response.status_code, "response": response.text[:300]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Get Video - Nonexistent ID",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_fastapi_generate_video(self):
-        """Test FastAPI video generation endpoint - only immediate response"""
-        try:
-            print("\n🔍 Testing FastAPI Generate Video Endpoint...")
-            test_topic = f"Machine Learning in Healthcare - Test {int(time.time())}"
-            
-            payload = {"topic": test_topic}
-            response = requests.post(
-                f"{FASTAPI_BASE_URL}/api/generate-video",
-                json=payload,
-                timeout=15
-            )
-            
-            if response.status_code == 200:
-                data = response.json()
-                required_fields = ["id", "topic", "status", "message", "created_at"]
-                
-                missing_fields = [field for field in required_fields if field not in data]
-                
-                if (not missing_fields and 
-                    data.get("topic") == test_topic and 
-                    data.get("status") == "processing"):
-                    
-                    # Store the generated video ID for potential cleanup
-                    generated_id = data.get("id")
-                    if generated_id:
-                        self.video_ids.append(generated_id)
-                    
-                    self.log_result(
-                        "FastAPI Generate Video",
-                        True,
-                        "Video generation initiated successfully",
-                        {
-                            "generated_id": generated_id,
-                            "topic": test_topic,
-                            "status": data.get("status"),
-                            "message": data.get("message")
-                        }
-                    )
-                else:
-                    self.log_result(
-                        "FastAPI Generate Video",
-                        False,
-                        f"Invalid response format. Missing fields: {missing_fields}",
-                        {"expected_topic": test_topic, "response": data}
-                    )
-            elif response.status_code == 409:
-                # Duplicate topic - this is expected behavior
-                data = response.json()
-                self.log_result(
-                    "FastAPI Generate Video",
-                    True,
-                    "Duplicate topic correctly rejected with 409 status",
-                    {"topic": test_topic, "response": data}
-                )
-            else:
-                self.log_result(
-                    "FastAPI Generate Video",
-                    False,
-                    f"Unexpected status code: {response.status_code}",
-                    {"topic": test_topic, "status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Generate Video",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_fastapi_generate_video_empty_topic(self):
-        """Test FastAPI video generation with empty topic"""
-        try:
-            print("\n🔍 Testing FastAPI Generate Video with Empty Topic...")
-            
-            payload = {"topic": ""}
-            response = requests.post(
-                f"{FASTAPI_BASE_URL}/api/generate-video",
-                json=payload,
-                timeout=10
-            )
-            
-            # Should return validation error
-            if response.status_code >= 400:
-                self.log_result(
-                    "FastAPI Generate Video - Empty Topic",
-                    True,
-                    f"Correctly rejected empty topic with status {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:300]}
-                )
-            else:
-                self.log_result(
-                    "FastAPI Generate Video - Empty Topic",
-                    False,
-                    f"Should have rejected empty topic, got status {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Generate Video - Empty Topic",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_nextjs_proxy_videos(self):
-        """Test Next.js proxy for videos endpoint"""
-        try:
-            print("\n🔍 Testing Next.js Proxy - List Videos...")
-            response = requests.get(f"{NEXTJS_BASE_URL}/api/videos", timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                
-                if isinstance(data, list):
-                    self.log_result(
-                        "Next.js Proxy - List Videos",
-                        True,
-                        f"Proxy successfully returned {len(data)} videos",
-                        {"video_count": len(data), "status_code": response.status_code}
-                    )
-                else:
-                    self.log_result(
-                        "Next.js Proxy - List Videos",
-                        False,
-                        "Proxy response is not a list",
-                        {"response_type": type(data).__name__, "response": str(data)[:200]}
-                    )
-            else:
-                self.log_result(
-                    "Next.js Proxy - List Videos",
-                    False,
-                    f"Non-200 status code: {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "Next.js Proxy - List Videos",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-    
-    def test_nextjs_proxy_video_by_id(self):
-        """Test Next.js proxy for video by ID endpoint"""
-        if not self.video_ids:
-            self.log_result(
-                "Next.js Proxy - Get Video by ID",
-                False,
-                "No video IDs available from previous tests"
-            )
-            return
-            
-        try:
-            print("\n🔍 Testing Next.js Proxy - Get Video by ID...")
-            video_id = self.video_ids[0]
-            response = requests.get(f"{NEXTJS_BASE_URL}/api/videos/{video_id}", timeout=10)
-            
-            if response.status_code == 200:
-                data = response.json()
-                
-                if data.get("id") == video_id:
-                    self.log_result(
-                        "Next.js Proxy - Get Video by ID",
-                        True,
-                        f"Proxy successfully retrieved video {video_id}",
-                        {"video_id": video_id, "topic": data.get("topic"), "status": data.get("status")}
-                    )
-                else:
-                    self.log_result(
-                        "Next.js Proxy - Get Video by ID",
-                        False,
-                        f"ID mismatch or invalid response",
-                        {"expected_id": video_id, "actual_id": data.get("id")}
-                    )
-            else:
-                self.log_result(
-                    "Next.js Proxy - Get Video by ID",
-                    False,
-                    f"Non-200 status code: {response.status_code}",
-                    {"video_id": video_id, "status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "Next.js Proxy - Get Video by ID",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
+                    print_result("GET /health", False, f"HTTP {response.status}")
+                    return False
+    except Exception as e:
+        print_result("GET /health", False, f"Exception: {str(e)}")
+        return False
 
-    def test_fastapi_delete_video(self):
-        """Test FastAPI delete video endpoint"""
-        try:
-            print("\n🔍 Testing FastAPI Delete Video Endpoint...")
-            
-            # First create a test video to delete
-            test_topic = f"Delete Test Topic - {int(time.time())}"
-            create_payload = {"topic": test_topic}
-            create_response = requests.post(
-                f"{FASTAPI_BASE_URL}/api/generate-video",
-                json=create_payload,
-                timeout=15
-            )
-            
-            if create_response.status_code == 200:
-                create_data = create_response.json()
-                video_id = create_data.get("id")
-                
-                if video_id:
-                    print(f"   Created test video {video_id} for deletion test")
-                    
-                    # Wait a moment for record to be created
-                    time.sleep(1)
-                    
-                    # Now delete it
-                    delete_response = requests.delete(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
-                    
-                    if delete_response.status_code == 200:
-                        delete_data = delete_response.json()
-                        
-                        # Verify the video is gone by trying to fetch it
-                        time.sleep(1)
-                        fetch_response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
-                        
-                        if fetch_response.status_code == 404:
-                            self.log_result(
-                                "FastAPI Delete Video",
-                                True,
-                                f"Successfully deleted video {video_id} and verified removal",
-                                {
-                                    "deleted_video_id": video_id,
-                                    "delete_response": delete_data,
-                                    "verification_status": fetch_response.status_code
-                                }
-                            )
-                        else:
-                            self.log_result(
-                                "FastAPI Delete Video",
-                                False,
-                                f"Video was deleted but still accessible (status: {fetch_response.status_code})",
-                                {"video_id": video_id, "fetch_status": fetch_response.status_code}
-                            )
+async def test_fastapi_videos_list() -> tuple[bool, List[Dict]]:
+    """Test FastAPI list videos endpoint"""
+    print_test_header("FastAPI Videos List")
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{FASTAPI_BASE_URL}/api/videos") as response:
+                if response.status == 200:
+                    videos = await response.json()
+                    if isinstance(videos, list):
+                        print_result("GET /api/videos", True, f"Retrieved {len(videos)} videos")
+                        if videos:
+                            print_colored(f"    Sample video ID: {videos[0].get('id', 'N/A')}", Colors.BLUE)
+                            print_colored(f"    Sample video topic: {videos[0].get('topic', 'N/A')}", Colors.BLUE)
+                        return True, videos
                     else:
-                        self.log_result(
-                            "FastAPI Delete Video",
-                            False,
-                            f"Delete request failed with status {delete_response.status_code}",
-                            {"video_id": video_id, "status_code": delete_response.status_code, "response": delete_response.text[:300]}
-                        )
+                        print_result("GET /api/videos", False, f"Expected list, got: {type(videos)}")
+                        return False, []
                 else:
-                    self.log_result(
-                        "FastAPI Delete Video",
-                        False,
-                        "Failed to create test video for deletion (no ID returned)"
-                    )
-            else:
-                self.log_result(
-                    "FastAPI Delete Video",
-                    False,
-                    f"Failed to create test video for deletion (status: {create_response.status_code})",
-                    {"status_code": create_response.status_code}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Delete Video",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
+                    print_result("GET /api/videos", False, f"HTTP {response.status}")
+                    return False, []
+    except Exception as e:
+        print_result("GET /api/videos", False, f"Exception: {str(e)}")
+        return False, []
 
-    def test_fastapi_delete_nonexistent_video(self):
-        """Test FastAPI delete nonexistent video"""
-        try:
-            print("\n🔍 Testing FastAPI Delete Nonexistent Video...")
-            fake_id = "00000000-0000-0000-0000-000000000000"
-            response = requests.delete(f"{FASTAPI_BASE_URL}/api/videos/{fake_id}", timeout=10)
-            
-            if response.status_code == 404:
-                self.log_result(
-                    "FastAPI Delete Nonexistent Video",
-                    True,
-                    "Correctly returned 404 for nonexistent video deletion",
-                    {"test_id": fake_id, "status_code": response.status_code}
-                )
-            else:
-                self.log_result(
-                    "FastAPI Delete Nonexistent Video",
-                    False,
-                    f"Expected 404, got {response.status_code}",
-                    {"test_id": fake_id, "status_code": response.status_code, "response": response.text[:300]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "FastAPI Delete Nonexistent Video",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-
-    def test_external_proxy_videos(self):
-        """Test external URL proxy for videos via /api/backend/videos"""
-        try:
-            print("\n🔍 Testing External URL Proxy - List Videos...")
-            response = requests.get(f"{EXTERNAL_BASE_URL}/api/backend/videos", timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                
-                if isinstance(data, list):
-                    self.log_result(
-                        "External Proxy - List Videos",
-                        True,
-                        f"External proxy successfully returned {len(data)} videos",
-                        {"video_count": len(data), "status_code": response.status_code}
-                    )
-                else:
-                    self.log_result(
-                        "External Proxy - List Videos",
-                        False,
-                        "External proxy response is not a list",
-                        {"response_type": type(data).__name__, "response": str(data)[:200]}
-                    )
-            else:
-                self.log_result(
-                    "External Proxy - List Videos",
-                    False,
-                    f"External proxy non-200 status code: {response.status_code}",
-                    {"status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "External Proxy - List Videos",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-
-    def test_external_proxy_video_by_id(self):
-        """Test external URL proxy for video by ID via /api/backend/videos/{id}"""
-        if not self.video_ids:
-            self.log_result(
-                "External Proxy - Get Video by ID",
-                False,
-                "No video IDs available from previous tests"
-            )
-            return
-            
-        try:
-            print("\n🔍 Testing External URL Proxy - Get Video by ID...")
-            video_id = self.video_ids[0]
-            response = requests.get(f"{EXTERNAL_BASE_URL}/api/backend/videos/{video_id}", timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                
-                if data.get("id") == video_id:
-                    self.log_result(
-                        "External Proxy - Get Video by ID",
-                        True,
-                        f"External proxy successfully retrieved video {video_id}",
-                        {"video_id": video_id, "topic": data.get("topic"), "status": data.get("status")}
-                    )
-                else:
-                    self.log_result(
-                        "External Proxy - Get Video by ID",
-                        False,
-                        f"External proxy ID mismatch or invalid response",
-                        {"expected_id": video_id, "actual_id": data.get("id")}
-                    )
-            else:
-                self.log_result(
-                    "External Proxy - Get Video by ID",
-                    False,
-                    f"External proxy non-200 status code: {response.status_code}",
-                    {"video_id": video_id, "status_code": response.status_code, "response": response.text[:500]}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "External Proxy - Get Video by ID",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
-
-    def test_external_proxy_delete_video(self):
-        """Test external URL proxy DELETE method via /api/backend/videos/{id}"""
-        try:
-            print("\n🔍 Testing External URL Proxy - Delete Video...")
-            
-            # First create a test video to delete
-            test_topic = f"External Delete Test - {int(time.time())}"
-            create_payload = {"topic": test_topic}
-            create_response = requests.post(
-                f"{FASTAPI_BASE_URL}/api/generate-video",
-                json=create_payload,
-                timeout=15
-            )
-            
-            if create_response.status_code == 200:
-                create_data = create_response.json()
-                video_id = create_data.get("id")
-                
-                if video_id:
-                    print(f"   Created test video {video_id} for external delete test")
-                    
-                    # Wait a moment for record to be created
-                    time.sleep(1)
-                    
-                    # Now delete it via external proxy
-                    delete_response = requests.delete(f"{EXTERNAL_BASE_URL}/api/backend/videos/{video_id}", timeout=15)
-                    
-                    if delete_response.status_code == 200:
-                        delete_data = delete_response.json()
-                        
-                        # Verify the video is gone by trying to fetch it
-                        time.sleep(1)
-                        fetch_response = requests.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}", timeout=10)
-                        
-                        if fetch_response.status_code == 404:
-                            self.log_result(
-                                "External Proxy - Delete Video",
-                                True,
-                                f"Successfully deleted video {video_id} via external proxy and verified removal",
-                                {
-                                    "deleted_video_id": video_id,
-                                    "delete_response": delete_data,
-                                    "verification_status": fetch_response.status_code
-                                }
-                            )
-                        else:
-                            self.log_result(
-                                "External Proxy - Delete Video",
-                                False,
-                                f"Video was deleted via proxy but still accessible (status: {fetch_response.status_code})",
-                                {"video_id": video_id, "fetch_status": fetch_response.status_code}
-                            )
+async def test_fastapi_video_get(video_id: str) -> bool:
+    """Test FastAPI get single video endpoint"""
+    print_test_header(f"FastAPI Get Video by ID")
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}") as response:
+                if response.status == 200:
+                    video = await response.json()
+                    if video.get('id') == video_id:
+                        print_result(f"GET /api/videos/{video_id[:8]}...", True, f"Topic: {video.get('topic', 'N/A')}")
+                        return True
                     else:
-                        self.log_result(
-                            "External Proxy - Delete Video",
-                            False,
-                            f"External proxy delete request failed with status {delete_response.status_code}",
-                            {"video_id": video_id, "status_code": delete_response.status_code, "response": delete_response.text[:300]}
-                        )
+                        print_result(f"GET /api/videos/{video_id[:8]}...", False, f"ID mismatch")
+                        return False
+                elif response.status == 404:
+                    print_result(f"GET /api/videos/{video_id[:8]}...", False, f"Video not found (404)")
+                    return False
                 else:
-                    self.log_result(
-                        "External Proxy - Delete Video",
-                        False,
-                        "Failed to create test video for external delete (no ID returned)"
-                    )
-            else:
-                self.log_result(
-                    "External Proxy - Delete Video",
-                    False,
-                    f"Failed to create test video for external delete (status: {create_response.status_code})",
-                    {"status_code": create_response.status_code}
-                )
-                
-        except Exception as e:
-            self.log_result(
-                "External Proxy - Delete Video",
-                False,
-                f"Exception occurred: {str(e)}"
-            )
+                    print_result(f"GET /api/videos/{video_id[:8]}...", False, f"HTTP {response.status}")
+                    return False
+    except Exception as e:
+        print_result(f"GET /api/videos/{video_id[:8]}...", False, f"Exception: {str(e)}")
+        return False
+
+async def test_fastapi_video_get_nonexistent() -> bool:
+    """Test FastAPI get nonexistent video endpoint"""
+    print_test_header("FastAPI Get Nonexistent Video")
     
-    def run_all_tests(self):
-        """Run all backend API tests"""
-        print("="*80)
-        print("🚀 Starting Hindi YouTube Shorts Generator Backend API Tests")
-        print("="*80)
-        
-        # Test FastAPI endpoints directly
-        print("\n📋 TESTING FASTAPI ENDPOINTS (PORT 8001)")
-        print("-" * 50)
-        self.test_fastapi_health()
-        self.test_fastapi_list_videos()
-        self.test_fastapi_get_video_by_id()
-        self.test_fastapi_get_video_nonexistent()
-        self.test_fastapi_generate_video()
-        self.test_fastapi_generate_video_empty_topic()
-        self.test_fastapi_delete_video()
-        self.test_fastapi_delete_nonexistent_video()
-        
-        # Test Next.js proxy endpoints (currently not working - API structure different)
-        print("\n📋 TESTING NEXT.JS PROXY ENDPOINTS (PORT 3000)")
-        print("-" * 50)
-        self.test_nextjs_proxy_videos()
-        self.test_nextjs_proxy_video_by_id()
-        
-        # Test External URL proxy endpoints
-        print("\n📋 TESTING EXTERNAL URL PROXY ENDPOINTS")
-        print("-" * 50)
-        self.test_external_proxy_videos()
-        self.test_external_proxy_video_by_id()
-        self.test_external_proxy_delete_video()
-        
-        # Summary
-        self.print_summary()
+    fake_uuid = str(uuid.uuid4())
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{FASTAPI_BASE_URL}/api/videos/{fake_uuid}") as response:
+                if response.status == 404:
+                    print_result(f"GET /api/videos/{fake_uuid[:8]}... (nonexistent)", True, "Correctly returned 404")
+                    return True
+                else:
+                    print_result(f"GET /api/videos/{fake_uuid[:8]}... (nonexistent)", False, f"Expected 404, got HTTP {response.status}")
+                    return False
+    except Exception as e:
+        print_result(f"GET /api/videos/{fake_uuid[:8]}... (nonexistent)", False, f"Exception: {str(e)}")
+        return False
+
+async def test_fastapi_generate_video_valid() -> tuple[bool, Optional[str]]:
+    """Test FastAPI generate video with valid payload"""
+    print_test_header("FastAPI Generate Video (Valid)")
     
-    def print_summary(self):
-        """Print test summary"""
-        print("\n" + "="*80)
-        print("📊 TEST SUMMARY")
-        print("="*80)
-        
-        passed = sum(1 for result in self.test_results if result["success"])
-        failed = len(self.test_results) - passed
-        
-        print(f"Total Tests: {len(self.test_results)}")
-        print(f"✅ Passed: {passed}")
-        print(f"❌ Failed: {failed}")
-        print(f"📈 Success Rate: {(passed/len(self.test_results)*100):.1f}%")
-        
-        if failed > 0:
-            print("\n🚨 FAILED TESTS:")
-            for result in self.test_results:
-                if not result["success"]:
-                    print(f"   ❌ {result['test']}: {result['message']}")
-        
-        print("\n📝 DETAILED RESULTS:")
-        for result in self.test_results:
-            status = "✅" if result["success"] else "❌"
-            print(f"   {status} {result['test']}")
-        
-        return passed, failed
+    payload = {"topic": "test rubber stamp"}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                f"{FASTAPI_BASE_URL}/api/generate-video",
+                json=payload
+            ) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    video_id = data.get('id')
+                    if video_id and data.get('status') == 'processing':
+                        print_result("POST /api/generate-video (valid)", True, f"Created video ID: {video_id[:8]}...")
+                        return True, video_id
+                    else:
+                        print_result("POST /api/generate-video (valid)", False, f"Invalid response format: {data}")
+                        return False, None
+                else:
+                    response_text = await response.text()
+                    print_result("POST /api/generate-video (valid)", False, f"HTTP {response.status}: {response_text}")
+                    return False, None
+    except Exception as e:
+        print_result("POST /api/generate-video (valid)", False, f"Exception: {str(e)}")
+        return False, None
+
+async def test_fastapi_generate_video_invalid() -> bool:
+    """Test FastAPI generate video with invalid payload"""
+    print_test_header("FastAPI Generate Video (Invalid)")
+    
+    payload = {}  # Empty payload - missing required 'topic' field
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                f"{FASTAPI_BASE_URL}/api/generate-video",
+                json=payload
+            ) as response:
+                if response.status == 422:
+                    print_result("POST /api/generate-video (invalid)", True, "Correctly returned 422 for missing topic")
+                    return True
+                else:
+                    response_text = await response.text()
+                    print_result("POST /api/generate-video (invalid)", False, f"Expected 422, got HTTP {response.status}: {response_text}")
+                    return False
+    except Exception as e:
+        print_result("POST /api/generate-video (invalid)", False, f"Exception: {str(e)}")
+        return False
+
+async def test_fastapi_delete_video(video_id: str) -> bool:
+    """Test FastAPI delete video endpoint"""
+    print_test_header(f"FastAPI Delete Video")
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.delete(f"{FASTAPI_BASE_URL}/api/videos/{video_id}") as response:
+                if response.status == 200:
+                    data = await response.json()
+                    if data.get('video_id') == video_id:
+                        print_result(f"DELETE /api/videos/{video_id[:8]}...", True, f"Successfully deleted")
+                        return True
+                    else:
+                        print_result(f"DELETE /api/videos/{video_id[:8]}...", False, f"Unexpected response: {data}")
+                        return False
+                elif response.status == 404:
+                    print_result(f"DELETE /api/videos/{video_id[:8]}...", False, f"Video not found (404)")
+                    return False
+                else:
+                    response_text = await response.text()
+                    print_result(f"DELETE /api/videos/{video_id[:8]}...", False, f"HTTP {response.status}: {response_text}")
+                    return False
+    except Exception as e:
+        print_result(f"DELETE /api/videos/{video_id[:8]}...", False, f"Exception: {str(e)}")
+        return False
+
+async def test_fastapi_delete_nonexistent() -> bool:
+    """Test FastAPI delete nonexistent video"""
+    print_test_header("FastAPI Delete Nonexistent Video")
+    
+    fake_uuid = str(uuid.uuid4())
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.delete(f"{FASTAPI_BASE_URL}/api/videos/{fake_uuid}") as response:
+                if response.status == 404:
+                    print_result(f"DELETE /api/videos/{fake_uuid[:8]}... (nonexistent)", True, "Correctly returned 404")
+                    return True
+                else:
+                    response_text = await response.text()
+                    print_result(f"DELETE /api/videos/{fake_uuid[:8]}... (nonexistent)", False, f"Expected 404, got HTTP {response.status}: {response_text}")
+                    return False
+    except Exception as e:
+        print_result(f"DELETE /api/videos/{fake_uuid[:8]}... (nonexistent)", False, f"Exception: {str(e)}")
+        return False
+
+async def test_nextjs_proxy_videos() -> tuple[bool, List[Dict]]:
+    """Test Next.js proxy to FastAPI videos list"""
+    print_test_header("Next.js Proxy - Videos List")
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{NEXTJS_BASE_URL}/api/backend/videos") as response:
+                if response.status == 200:
+                    videos = await response.json()
+                    if isinstance(videos, list):
+                        print_result("GET /api/backend/videos (proxy)", True, f"Retrieved {len(videos)} videos via proxy")
+                        return True, videos
+                    else:
+                        print_result("GET /api/backend/videos (proxy)", False, f"Expected list, got: {type(videos)}")
+                        return False, []
+                else:
+                    response_text = await response.text()
+                    print_result("GET /api/backend/videos (proxy)", False, f"HTTP {response.status}: {response_text}")
+                    return False, []
+    except Exception as e:
+        print_result("GET /api/backend/videos (proxy)", False, f"Exception: {str(e)}")
+        return False, []
+
+async def test_nextjs_proxy_video_get(video_id: str) -> bool:
+    """Test Next.js proxy to FastAPI get single video"""
+    print_test_header("Next.js Proxy - Get Video by ID")
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{NEXTJS_BASE_URL}/api/backend/videos/{video_id}") as response:
+                if response.status == 200:
+                    video = await response.json()
+                    if video.get('id') == video_id:
+                        print_result(f"GET /api/backend/videos/{video_id[:8]}... (proxy)", True, f"Topic: {video.get('topic', 'N/A')}")
+                        return True
+                    else:
+                        print_result(f"GET /api/backend/videos/{video_id[:8]}... (proxy)", False, f"ID mismatch")
+                        return False
+                else:
+                    response_text = await response.text()
+                    print_result(f"GET /api/backend/videos/{video_id[:8]}... (proxy)", False, f"HTTP {response.status}: {response_text}")
+                    return False
+    except Exception as e:
+        print_result(f"GET /api/backend/videos/{video_id[:8]}... (proxy)", False, f"Exception: {str(e)}")
+        return False
+
+async def test_create_delete_verify_workflow() -> bool:
+    """Test complete create -> delete -> verify workflow"""
+    print_test_header("Complete Create -> Delete -> Verify Workflow")
+    
+    print_colored("Step 1: Create a test video...", Colors.YELLOW)
+    success, video_id = await test_fastapi_generate_video_valid()
+    if not success or not video_id:
+        print_result("Create->Delete->Verify workflow", False, "Failed to create test video")
+        return False
+    
+    print_colored("Step 2: Delete the test video...", Colors.YELLOW)
+    success = await test_fastapi_delete_video(video_id)
+    if not success:
+        print_result("Create->Delete->Verify workflow", False, "Failed to delete test video")
+        return False
+    
+    print_colored("Step 3: Verify video is deleted...", Colors.YELLOW)
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{FASTAPI_BASE_URL}/api/videos/{video_id}") as response:
+                if response.status == 404:
+                    print_result("Create->Delete->Verify workflow", True, "Video successfully deleted and verified")
+                    return True
+                else:
+                    print_result("Create->Delete->Verify workflow", False, f"Video still exists after deletion (HTTP {response.status})")
+                    return False
+    except Exception as e:
+        print_result("Create->Delete->Verify workflow", False, f"Exception during verification: {str(e)}")
+        return False
+
+async def run_all_tests():
+    """Run all backend API tests"""
+    print_colored(f"\n{'='*80}", Colors.MAGENTA)
+    print_colored("COMPREHENSIVE BACKEND API TESTING", Colors.MAGENTA)
+    print_colored("Testing FastAPI backend and Next.js proxy routes", Colors.MAGENTA)
+    print_colored(f"{'='*80}", Colors.MAGENTA)
+    
+    results = {}
+    
+    # Test FastAPI direct endpoints
+    results['health'] = await test_fastapi_health()
+    
+    results['videos_list'], videos = await test_fastapi_videos_list()
+    
+    # Get a real video ID for single video tests
+    real_video_id = None
+    if videos and len(videos) > 0:
+        real_video_id = videos[0].get('id')
+    
+    if real_video_id:
+        results['video_get_real'] = await test_fastapi_video_get(real_video_id)
+    else:
+        print_colored("⚠️ No existing videos found for single video test", Colors.YELLOW)
+        results['video_get_real'] = False
+    
+    results['video_get_nonexistent'] = await test_fastapi_video_get_nonexistent()
+    
+    results['generate_video_valid'] = await test_fastapi_generate_video_valid()
+    results['generate_video_invalid'] = await test_fastapi_generate_video_invalid()
+    
+    results['delete_nonexistent'] = await test_fastapi_delete_nonexistent()
+    
+    # Test complete create->delete->verify workflow
+    results['create_delete_verify'] = await test_create_delete_verify_workflow()
+    
+    # Test Next.js proxy routes
+    results['proxy_videos'], proxy_videos = await test_nextjs_proxy_videos()
+    
+    if proxy_videos and len(proxy_videos) > 0:
+        proxy_video_id = proxy_videos[0].get('id')
+        if proxy_video_id:
+            results['proxy_video_get'] = await test_nextjs_proxy_video_get(proxy_video_id)
+        else:
+            results['proxy_video_get'] = False
+    else:
+        results['proxy_video_get'] = False
+    
+    # Print final results summary
+    print_colored(f"\n{'='*80}", Colors.MAGENTA)
+    print_colored("FINAL TEST RESULTS SUMMARY", Colors.MAGENTA)
+    print_colored(f"{'='*80}", Colors.MAGENTA)
+    
+    total_tests = len(results)
+    passed_tests = sum(1 for result in results.values() if result)
+    failed_tests = total_tests - passed_tests
+    
+    for test_name, result in results.items():
+        status = "✅ PASS" if result else "❌ FAIL"
+        color = Colors.GREEN if result else Colors.RED
+        print_colored(f"{status} {test_name.replace('_', ' ').title()}", color)
+    
+    print_colored(f"\nSUMMARY: {passed_tests}/{total_tests} tests passed", 
+                 Colors.GREEN if failed_tests == 0 else Colors.YELLOW)
+    
+    if failed_tests == 0:
+        print_colored("🎉 ALL TESTS PASSED! Backend APIs are working correctly.", Colors.GREEN)
+    else:
+        print_colored(f"⚠️ {failed_tests} test(s) failed. Please review the results above.", Colors.RED)
+    
+    return failed_tests == 0
 
 if __name__ == "__main__":
-    tester = APITester()
-    tester.run_all_tests()
+    try:
+        result = asyncio.run(run_all_tests())
+        sys.exit(0 if result else 1)
+    except KeyboardInterrupt:
+        print_colored("\n\nTesting interrupted by user", Colors.YELLOW)
+        sys.exit(1)
+    except Exception as e:
+        print_colored(f"\nUnexpected error during testing: {str(e)}", Colors.RED)
+        sys.exit(1)

@@ -4,12 +4,22 @@ import google.generativeai as genai
 from typing import Dict, List, Any
 import json
 import re
+import asyncio
 
 logger = logging.getLogger(__name__)
 
 
 class ScriptGenerator:
-    """Generate Hindi scripts using Google Gemini with 5W storytelling format."""
+    """Generate Hindi scripts using Google Gemini with multi-model fallback."""
+    
+    # Models to try in order (each has its own daily quota)
+    MODEL_FALLBACKS = [
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
+        'gemini-2.0-flash-001',
+        'gemini-2.0-flash-lite',
+    ]
     
     def __init__(self):
         api_key = os.getenv("GEMINI_API_KEY")
@@ -17,183 +27,208 @@ class ScriptGenerator:
             raise ValueError("GEMINI_API_KEY not found in environment")
         
         genai.configure(api_key=api_key)
-        # Try available models in order of preference
-        try:
-            self.model = genai.GenerativeModel('gemini-2.5-flash')
-            logger.info("✅ Gemini 2.5 Flash initialized")
-        except Exception:
+        
+        # Pre-validate models
+        self.models = {}
+        for model_name in self.MODEL_FALLBACKS:
             try:
-                self.model = genai.GenerativeModel('gemini-2.0-flash')
-                logger.info("✅ Gemini 2.0 Flash initialized (fallback)")
+                self.models[model_name] = genai.GenerativeModel(model_name)
             except Exception:
-                self.model = genai.GenerativeModel('gemini-pro-latest')
-                logger.info("✅ Gemini Pro Latest initialized (fallback)")
+                pass
+        
+        if self.models:
+            logger.info(f"✅ Gemini initialized with {len(self.models)} model fallbacks: {list(self.models.keys())}")
+        else:
+            raise ValueError("No Gemini models available")
     
     async def generate_script(self, topic: str) -> Dict[str, Any]:
-        """
-        Generate a 59-60 second viral Hindi script using the 5W storytelling format.
-        Works for ANY topic - inventions, manufacturing, materials, jewelry, tools, etc.
-        NEVER mentions any specific company or brand name.
-        """
+        """Generate script with multi-model fallback for quota exhaustion."""
+        prompt = self._build_prompt(topic)
+        
+        for model_name, model in self.models.items():
+            for attempt in range(2):  # 2 attempts per model
+                try:
+                    logger.info(f"🧠 Trying {model_name} (attempt {attempt + 1}) for: {topic}")
+                    result = await self._try_generate(model, model_name, topic, prompt)
+                    if result["success"]:
+                        return result
+                    # If not a rate limit error, don't retry
+                    if "429" not in result.get("error", "") and "RESOURCE_EXHAUSTED" not in result.get("error", ""):
+                        break
+                except Exception as e:
+                    error_str = str(e)
+                    if "429" in error_str or "RESOURCE_EXHAUSTED" in error_str:
+                        if attempt == 0:
+                            logger.warning(f"  ⚠️ {model_name} rate limited, trying next model...")
+                            break  # Try next model instead of waiting
+                    else:
+                        logger.error(f"  ❌ {model_name} error: {error_str[:100]}")
+                        break  # Try next model
+        
+        return {"success": False, "error": "All Gemini models exhausted daily quota. Please try again later or upgrade your Gemini API plan."}
+    
+    async def _try_generate(self, model, model_name: str, topic: str, prompt: str) -> Dict[str, Any]:
+        """Attempt script generation with a specific model."""
         try:
-            prompt = f"""You are an expert Hindi content creator for viral YouTube Shorts.
-Your job is to create fascinating educational scripts about ANY topic the user gives you.
+            response = model.generate_content(prompt)
+            text = response.text.strip()
+            result = self._parse_response(text, topic)
+            
+            if result:
+                word_count = len(result["script"].split())
+                logger.info(f"✅ Script generated with {model_name}: {len(result['script'])} chars, ~{word_count} words")
+                return {
+                    "success": True,
+                    "script": result["script"],
+                    "visual_prompts": result["visual_prompts"][:6],
+                    "caption_segments": result.get("caption_segments", self._split_into_captions(result["script"]))
+                }
+            
+            return {"success": False, "error": "Failed to parse script response"}
+            
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    def _parse_response(self, text: str, topic: str) -> dict:
+        """Parse JSON response from Gemini."""
+        result = None
+        
+        # Method 1: Direct JSON
+        try:
+            result = json.loads(text)
+        except json.JSONDecodeError:
+            pass
+        
+        # Method 2: Find JSON block
+        if not result:
+            json_match = re.search(r'\{[\s\S]*\}', text)
+            if json_match:
+                try:
+                    result = json.loads(json_match.group())
+                except json.JSONDecodeError:
+                    pass
+        
+        # Method 3: Code block
+        if not result:
+            code_match = re.search(r'```(?:json)?\s*(\{[\s\S]*?\})\s*```', text)
+            if code_match:
+                try:
+                    result = json.loads(code_match.group(1))
+                except json.JSONDecodeError:
+                    pass
+        
+        # Method 4: Extract raw script
+        if not result:
+            hindi_match = re.search(r'[\u0900-\u097F][\s\S]*[\u0900-\u097F]', text)
+            script_text = hindi_match.group() if hindi_match else text
+            result = {
+                "script": script_text,
+                "visual_prompts": self._generate_default_visual_prompts(topic),
+                "caption_segments": self._split_into_captions(script_text)
+            }
+        
+        # Ensure 6 visual prompts
+        visual_prompts = result.get("visual_prompts", [])[:6]
+        defaults = self._generate_default_visual_prompts(topic)
+        while len(visual_prompts) < 6:
+            visual_prompts.append(defaults[len(visual_prompts) % len(defaults)])
+        result["visual_prompts"] = visual_prompts
+        
+        return result
+    
+    def _build_prompt(self, topic: str) -> str:
+        """Build the first-person narrative Hinglish prompt."""
+        return f"""You are a viral Hindi YouTube Shorts creator who tells stories in FIRST PERSON.
+You speak like you're sharing a personal experience with a friend - conversational, emotional, relatable.
 
 TOPIC: "{topic}"
 
 ═══════════════════════════════════════════
-SCRIPT RULES (MUST FOLLOW ALL):
+SCRIPT RULES (FOLLOW ALL):
 ═══════════════════════════════════════════
 
-1. LANGUAGE: Write entirely in Hindi (Devanagari script). Use conversational, engaging Hindi.
+1. LANGUAGE: Conversational Hinglish (mix of Hindi + light English words naturally).
+   Use Devanagari script but include common English words as Indians naturally speak.
+   Example: "मैंने जब पहली बार ये देखा, literally मेरा mind blow हो गया..."
 
-2. DURATION: The script MUST be exactly 59-60 seconds when spoken at normal Hindi speaking pace.
-   - This means approximately 150-170 Hindi words
-   - NOT shorter, NOT longer. Exactly 59-60 seconds.
+2. FIRST PERSON NARRATIVE: 
+   - Use "मैंने", "मुझे", "हमने", "मैं" throughout
+   - Tell it like YOUR personal discovery story
+   - Make the viewer feel like you're talking directly to them
 
-3. STORYTELLING FORMAT (5W Structure - cover ALL five):
-   - WHEN was it invented/discovered? (exact year or era)
-   - WHO invented/discovered it? (person's name and background)
-   - WHY was it invented? (the problem it solved)
-   - WHERE was it invented? (country, city, lab)
-   - HOW did the world react? (impact, revolution it caused)
+3. DURATION: EXACTLY 59-60 seconds when spoken at normal pace (~150-170 Hindi words)
 
 4. STRUCTURE:
-   - HOOK (first 5 seconds): Start with a mind-blowing fact or question that grabs attention
-   - BODY (next 45 seconds): Cover the 5W story in a dramatic, engaging way
-   - PAYOFF (last 10 seconds): End with a surprising fact about its modern impact
+   - HOOK (0-5 sec): Start with a shocking personal discovery
+     Examples: "ये एक चीज़ बदल देगी आपकी सोच..." / "मैंने जब ये discover किया, सोच में पड़ गया..."
+   - STORY (5-50 sec): Tell the origin story as if YOU discovered it
+     Cover: When, Who invented it, Why, Where, How it changed the world
+   - PAYOFF (50-60 sec): Mind-blowing modern fact + call to action
+     Example: "और आज ये चीज़ हर दिन आपकी life में है... comment करो कितने लोग जानते थे?"
 
-5. STRICTLY NO company names, NO brand names, NO business names.
-   Keep it 100% generic and educational. This is for GENERAL KNOWLEDGE, not promotion.
+5. TONE: Like a passionate Indian friend sharing a cool fact over chai.
+   NOT like a textbook. NOT formal. Personal and emotional.
 
-6. Include at least 2 fascinating facts that most people don't know.
+6. NO company names, NO brand names. 100% generic educational content.
 
-7. The tone should be like a passionate teacher telling an amazing story to students.
+7. Include 2-3 "मुझे पता चला कि..." / "सोचो ज़रा..." moments.
 
 ═══════════════════════════════════════════
 OUTPUT FORMAT (respond ONLY with this JSON):
 ═══════════════════════════════════════════
 
 {{
-  "script": "The complete Hindi script in Devanagari (150-170 words, exactly 59-60 seconds)",
+  "script": "The complete Hinglish script in Devanagari (150-170 words, 59-60 seconds)",
   "visual_prompts": [
-    "Cinematic visual prompt 1: Show the origin/invention moment (5 seconds)",
-    "Cinematic visual prompt 2: Show the manufacturing process or how it works (5 seconds)",
-    "Cinematic visual prompt 3: Show the modern impact or future application (5 seconds)"
+    "Scene 1: [Cinematic English description of opening hook visual - 10 seconds]",
+    "Scene 2: [Visual of the origin/invention moment - 10 seconds]",
+    "Scene 3: [Visual of the process/how it works - 10 seconds]",
+    "Scene 4: [Visual of the problem it solved - 10 seconds]",
+    "Scene 5: [Visual of modern manufacturing/usage - 10 seconds]",
+    "Scene 6: [Visual of future impact/mind-blowing application - 10 seconds]"
   ],
   "caption_segments": [
-    "Caption line 1 in Hindi",
+    "Caption line 1 in Hindi (hook)",
     "Caption line 2 in Hindi",
     "Caption line 3 in Hindi",
     "Caption line 4 in Hindi",
-    "Caption line 5 in Hindi"
+    "Caption line 5 in Hindi",
+    "Caption line 6 in Hindi (payoff)"
   ]
 }}
 
 VISUAL PROMPT RULES:
-- Write EXACTLY 3 visual prompts in English (for AI video generation)
-- Each prompt should describe a cinematic 5-second scene
-- Use descriptive words: "close-up", "dramatic lighting", "slow motion", "aerial view"
-- NO text overlays, NO people's faces, focus on objects and processes
-- Make them visually stunning and suitable for Luma Dream Machine AI
+- Write EXACTLY 6 visual prompts in English
+- Each describes a unique, cinematic scene (NO repetition!)
+- Use: "close-up", "dramatic lighting", "slow motion", "aerial view", "macro shot"
+- NO text overlays, NO human faces, focus on objects/processes/environments
+- Each scene must be VISUALLY DISTINCT from others
 
 CAPTION RULES:
-- Split the script into 5 caption segments (each ~12 seconds of speech)
-- Write captions in Hindi (Devanagari)
-
-Remember: Script must be EXACTLY 59-60 seconds. Count the words carefully."""
-
-            logger.info(f"🧠 Generating 5W script for topic: {topic}")
-            response = self.model.generate_content(prompt)
-            
-            # Extract JSON from response - try multiple methods
-            text = response.text.strip()
-            result = None
-            
-            # Method 1: Direct JSON parse
-            try:
-                result = json.loads(text)
-            except json.JSONDecodeError:
-                pass
-            
-            # Method 2: Find JSON block in text
-            if not result:
-                json_match = re.search(r'\{[\s\S]*\}', text)
-                if json_match:
-                    try:
-                        result = json.loads(json_match.group())
-                    except json.JSONDecodeError:
-                        pass
-            
-            # Method 3: Find JSON in code blocks
-            if not result:
-                code_match = re.search(r'```(?:json)?\s*(\{[\s\S]*?\})\s*```', text)
-                if code_match:
-                    try:
-                        result = json.loads(code_match.group(1))
-                    except json.JSONDecodeError:
-                        pass
-            
-            # Method 4: Extract script text directly if JSON parsing failed
-            if not result:
-                logger.warning("JSON parsing failed, extracting script text directly")
-                # Look for Hindi text (Devanagari characters)
-                hindi_match = re.search(r'[\u0900-\u097F][\s\S]*[\u0900-\u097F]', text)
-                script_text = hindi_match.group() if hindi_match else text
-                result = {
-                    "script": script_text,
-                    "visual_prompts": self._generate_default_visual_prompts(topic),
-                    "caption_segments": self._split_into_captions(script_text)
-                }
-            
-            # Validate visual prompts - need at least 2, max 3
-            if len(result.get("visual_prompts", [])) < 2:
-                result["visual_prompts"] = self._generate_default_visual_prompts(topic)
-            
-            # Ensure we have exactly 3 visual prompts
-            visual_prompts = result["visual_prompts"][:3]
-            if len(visual_prompts) < 3:
-                visual_prompts.extend(
-                    self._generate_default_visual_prompts(topic)[len(visual_prompts):]
-                )
-            
-            script = result.get("script", "")
-            word_count = len(script.split())
-            logger.info(f"✅ Script generated: {len(script)} chars, ~{word_count} words (target: 150-170)")
-            
-            return {
-                "success": True,
-                "script": script,
-                "visual_prompts": visual_prompts[:3],
-                "caption_segments": result.get("caption_segments", self._split_into_captions(script))
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ Script generation failed: {e}")
-            return {
-                "success": False,
-                "error": str(e)
-            }
+- Split into 6 segments (~10 seconds each)
+- Write in Hinglish (Devanagari)"""
     
     def _generate_default_visual_prompts(self, topic: str) -> List[str]:
-        """Generate default visual prompts if AI doesn't provide them."""
+        """Generate 6 default visual prompts for unique scenes."""
         return [
-            f"Dramatic close-up of the invention moment of {topic}, cinematic lighting, historical setting",
-            f"Slow motion view of {topic} manufacturing process, industrial machinery, sparks and metal",
-            f"Modern application of {topic} in today's world, futuristic setting, clean technology"
+            f"Dramatic close-up of {topic} with cinematic golden hour lighting, shallow depth of field",
+            f"Historical workshop scene showing the invention moment of {topic}, warm candlelight, vintage tools",
+            f"Macro slow-motion shot of {topic} manufacturing process, sparks flying, industrial precision",
+            f"Wide aerial view of a factory producing {topic}, geometric patterns, blue industrial lighting",
+            f"Modern high-tech laboratory testing {topic}, clean white environment, futuristic equipment",
+            f"Split-screen showing {topic} evolution from ancient to modern, dramatic time-lapse transition"
         ]
     
-    def _split_into_captions(self, text: str, max_segments: int = 5) -> List[str]:
-        """Split text into caption segments for subtitles."""
+    def _split_into_captions(self, text: str, max_segments: int = 6) -> List[str]:
+        """Split text into 6 caption segments for subtitles."""
         sentences = re.split(r'[।!?]', text)
         captions = [s.strip() for s in sentences if s.strip()]
         
-        # Group into ~5 segments
         if len(captions) > max_segments:
             chunk_size = len(captions) // max_segments
             grouped = []
             for i in range(0, len(captions), chunk_size):
-                grouped.append('। '.join(captions[i:i+chunk_size]) + '।')
+                grouped.append('। '.join(captions[i:i + chunk_size]) + '।')
             return grouped[:max_segments]
         
         return captions[:max_segments]
