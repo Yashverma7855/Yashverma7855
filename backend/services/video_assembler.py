@@ -73,14 +73,14 @@ class VideoAssembler:
                     asyncio.to_thread(
                         self._assemble_sync, video_id, valid_assets, voiceover_path, caption_segments, topic
                     ),
-                    timeout=300
+                    timeout=480
                 )
                 return result
             except asyncio.TimeoutError:
-                logger.error("❌ Assembly timed out after 5 minutes")
+                logger.error("❌ Assembly timed out after 8 minutes")
                 return {
                     "success": False,
-                    "error": "Assembly timed out after 5 minutes",
+                    "error": "Assembly timed out after 8 minutes",
                     "error_details": {"service": "moviepy", "step": "assembly", "message": "Timeout"}
                 }
             
@@ -159,11 +159,17 @@ class VideoAssembler:
         if not words:
             return []
         
-        # Group into 2-word chunks
+        # For 60-second videos, show 3-4 words at a time for better readability
+        # Cap to max ~15 caption chunks to keep rendering fast
+        words_per_chunk = max(3, len(words) // 15)  # Dynamic: more words = more per chunk
         chunks = []
-        for i in range(0, len(words), 2):
-            chunk = ' '.join(words[i:i + 2])
+        for i in range(0, len(words), words_per_chunk):
+            chunk = ' '.join(words[i:i + words_per_chunk])
             chunks.append(chunk)
+        
+        # Hard cap at 15 chunks for performance
+        if len(chunks) > 15:
+            chunks = chunks[:15]
         
         if not chunks:
             return []
@@ -270,8 +276,13 @@ class VideoAssembler:
             # Load voiceover
             logger.info("Loading voiceover...")
             voiceover = AudioFileClip(voiceover_path)
-            target_duration = voiceover.duration
-            logger.info(f"Target duration: {target_duration:.1f}s")
+            # Cap at 60 seconds for YouTube Shorts
+            target_duration = min(voiceover.duration, 60.0)
+            logger.info(f"Target duration: {target_duration:.1f}s (voiceover: {voiceover.duration:.1f}s)")
+            
+            # Trim voiceover if longer than target
+            if voiceover.duration > target_duration:
+                voiceover = voiceover.subclipped(0, target_duration)
             
             target_width, target_height = 1080, 1920
             num_scenes = max(6, len(assets))

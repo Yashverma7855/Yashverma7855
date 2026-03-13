@@ -54,9 +54,6 @@ function TiltCard({ children, className = '' }) {
 // Video Thumbnail (Gallery Card Preview)
 // ═══════════════════════════════════════════════════════
 function VideoThumbnail({ videoUrl, status, onClick }) {
-  const videoRef = useRef(null)
-  const [isLoaded, setIsLoaded] = useState(false)
-
   if (status !== 'completed' || !videoUrl) {
     return (
       <div className="aspect-[9/16] max-h-[200px] bg-black/40 rounded-xl flex items-center justify-center border border-white/5 cursor-pointer" onClick={onClick}>
@@ -84,28 +81,17 @@ function VideoThumbnail({ videoUrl, status, onClick }) {
 
   return (
     <div
-      className="aspect-[9/16] max-h-[200px] bg-black rounded-xl overflow-hidden relative cursor-pointer group border border-white/5"
+      className="aspect-[9/16] max-h-[200px] bg-gradient-to-br from-cyan-950/50 to-violet-950/50 rounded-xl overflow-hidden relative cursor-pointer group border border-white/5"
       onClick={onClick}
     >
-      <video
-        ref={videoRef}
-        src={videoUrl}
-        className="w-full h-full object-cover"
-        muted
-        playsInline
-        preload="metadata"
-        onLoadedData={() => setIsLoaded(true)}
-      />
-      <div className="absolute inset-0 flex items-center justify-center bg-black/40 group-hover:bg-black/20 transition-all">
-        <div className="w-12 h-12 rounded-full bg-cyan-500/20 backdrop-blur-sm flex items-center justify-center border border-cyan-400/30 group-hover:scale-110 transition-transform">
-          <Play className="w-5 h-5 text-cyan-400 ml-0.5" />
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-full bg-cyan-500/20 backdrop-blur-sm flex items-center justify-center border border-cyan-400/30 group-hover:scale-110 transition-transform mx-auto mb-2">
+            <Play className="w-5 h-5 text-cyan-400 ml-0.5" />
+          </div>
+          <span className="text-xs text-cyan-400/70">Click to Watch</span>
         </div>
       </div>
-      {!isLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60">
-          <div className="w-6 h-6 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
-        </div>
-      )}
     </div>
   )
 }
@@ -188,6 +174,7 @@ function VideoPlayerModal({ video, onClose }) {
   const [showSubtitles, setShowSubtitles] = useState(true)
   const [isLoaded, setIsLoaded] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const [seoData, setSeoData] = useState(null)
 
   // Fetch SEO data
@@ -223,26 +210,44 @@ function VideoPlayerModal({ video, onClose }) {
     const video = videoRef.current
     if (!video) return
 
+    setIsLoaded(false)
+    setLoadError(false)
+
     const updateTime = () => setCurrentTime(video.currentTime)
     const updateDuration = () => setDuration(video.duration)
+    const onLoaded = () => setIsLoaded(true)
+    const onError = () => setLoadError(true)
 
     video.addEventListener('timeupdate', updateTime)
     video.addEventListener('loadedmetadata', updateDuration)
-    video.addEventListener('loadeddata', () => setIsLoaded(true))
-    video.addEventListener('error', () => setLoadError(true))
+    video.addEventListener('loadeddata', onLoaded)
+    video.addEventListener('error', onError)
+
+    // Force reload the video source
+    if (video?.video_url) {
+      video.load()
+    }
 
     return () => {
       video.removeEventListener('timeupdate', updateTime)
       video.removeEventListener('loadedmetadata', updateDuration)
+      video.removeEventListener('loadeddata', onLoaded)
+      video.removeEventListener('error', onError)
     }
-  }, [])
+  }, [retryCount])
 
   const togglePlay = () => {
     if (!videoRef.current) return
     if (isPlaying) {
       videoRef.current.pause()
     } else {
-      videoRef.current.play().catch(() => setLoadError(true))
+      videoRef.current.play().catch((e) => {
+        console.warn('Play failed:', e.message)
+        // Don't set error for autoplay policy - only for actual failures
+        if (e.name !== 'NotAllowedError') {
+          setLoadError(true)
+        }
+      })
     }
     setIsPlaying(!isPlaying)
   }
@@ -336,8 +341,23 @@ function VideoPlayerModal({ video, onClose }) {
           {loadError ? (
             <div className="text-center p-8">
               <AlertTriangle className="w-12 h-12 text-yellow-500 mx-auto mb-3" />
-              <p className="text-zinc-400 text-sm">Unable to load video</p>
-              <p className="text-zinc-600 text-xs mt-1">The video file may still be processing</p>
+              <p className="text-zinc-400 text-sm">Unable to load video in browser</p>
+              <p className="text-zinc-600 text-xs mt-1">Try downloading the video directly</p>
+              <div className="flex gap-3 justify-center mt-4">
+                <button
+                  onClick={() => { setLoadError(false); setRetryCount(c => c + 1) }}
+                  className="px-4 py-2 text-xs bg-cyan-500/20 text-cyan-400 rounded-lg hover:bg-cyan-500/30 border border-cyan-500/30"
+                >
+                  Retry
+                </button>
+                <a
+                  href={video?.video_url}
+                  download={`${video?.topic?.replace(/[^a-zA-Z0-9]/g, '_')}.mp4`}
+                  className="px-4 py-2 text-xs bg-green-500/20 text-green-400 rounded-lg hover:bg-green-500/30 border border-green-500/30"
+                >
+                  Download MP4
+                </a>
+              </div>
             </div>
           ) : (
             <>
@@ -346,6 +366,7 @@ function VideoPlayerModal({ video, onClose }) {
                 src={video?.video_url}
                 className="max-h-[70vh] max-w-full"
                 playsInline
+                controls
                 preload="auto"
                 onClick={togglePlay}
                 style={{ cursor: 'pointer' }}

@@ -294,12 +294,22 @@ class VisualGenerator:
         try:
             # Extract key search terms from the visual prompt
             search_terms = prompt.lower()
+            # Remove "Scene N:" prefix patterns
+            import re
+            search_terms = re.sub(r'scene\s*\d+\s*:?\s*', '', search_terms)
+            search_terms = re.sub(r'\[.*?\]', '', search_terms)  # Remove brackets
             # Remove common prompt words to get better search results
             for word in ['cinematic', 'dramatic', 'lighting', 'close-up', 'macro', 'aerial',
                          'slow motion', 'scene', 'showing', 'view', 'shot', 'professional',
-                         'high quality', 'modern', 'ancient', 'visual', 'image']:
+                         'high quality', 'modern', 'ancient', 'visual', 'image', 'extreme',
+                         'detailed', 'stunning', 'panoramic', 'time-lapse', 'hook', 'payoff',
+                         'wide', 'dark', 'neon', 'blue', 'golden', 'warm', 'epic',
+                         'futuristic', 'vintage', 'shallow depth', 'field', 'mysterious',
+                         'mood', 'composition', 'setting', 'environment', 'sec']:
                 search_terms = search_terms.replace(word, '')
-            search_terms = ' '.join(search_terms.split()[:5])  # Keep top 5 meaningful words
+            # Clean up and keep meaningful words
+            words = [w.strip() for w in search_terms.split() if len(w.strip()) > 2]
+            search_terms = ' '.join(words[:4])  # Keep top 4 meaningful words
             
             if not search_terms.strip():
                 search_terms = "industrial manufacturing"
