@@ -520,6 +520,9 @@ export default function Gallery() {
   const [selectedVideo, setSelectedVideo] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(new Set())
+  const [bulkDeleting, setBulkDeleting] = useState(false)
 
   useEffect(() => {
     fetchVideos()
@@ -572,6 +575,58 @@ export default function Gallery() {
       alert(`Failed to delete: ${err.message}`)
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const toggleSelect = (videoId) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(videoId)) {
+        next.delete(videoId)
+      } else {
+        next.add(videoId)
+      }
+      return next
+    })
+  }
+
+  const selectAll = () => {
+    if (selectedIds.size === videos.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(videos.map(v => v.id)))
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return
+    setBulkDeleting(true)
+    
+    let deleted = 0
+    let failed = 0
+    const idsToDelete = [...selectedIds]
+    
+    for (const id of idsToDelete) {
+      try {
+        const res = await fetch(`/api/backend/videos/${id}`, { method: 'DELETE' })
+        if (res.ok) {
+          deleted++
+        } else {
+          failed++
+        }
+      } catch {
+        failed++
+      }
+    }
+    
+    // Refresh the list
+    setSelectedIds(new Set())
+    setSelectMode(false)
+    setBulkDeleting(false)
+    fetchVideos(true)
+    
+    if (failed > 0) {
+      alert(`Deleted ${deleted} videos. ${failed} failed.`)
     }
   }
 
@@ -648,15 +703,37 @@ export default function Gallery() {
                 {videos.length} total &middot; {completedCount} completed
               </p>
             </div>
-            <Button
-              onClick={() => fetchVideos(true)}
-              variant="outline"
-              disabled={refreshing}
-              className="border-white/10 bg-white/5 text-white hover:bg-cyan-400/10 hover:text-cyan-400 hover:border-cyan-400/30"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                onClick={() => {
+                  setSelectMode(!selectMode)
+                  if (selectMode) setSelectedIds(new Set())
+                }}
+                variant="outline"
+                className={`border-white/10 bg-white/5 hover:bg-violet-400/10 hover:text-violet-400 hover:border-violet-400/30 ${selectMode ? 'text-violet-400 border-violet-400/30 bg-violet-400/10' : 'text-white'}`}
+              >
+                {selectMode ? (
+                  <>
+                    <X className="w-4 h-4 mr-2" />
+                    Cancel
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Select & Delete
+                  </>
+                )}
+              </Button>
+              <Button
+                onClick={() => fetchVideos(true)}
+                variant="outline"
+                disabled={refreshing}
+                className="border-white/10 bg-white/5 text-white hover:bg-cyan-400/10 hover:text-cyan-400 hover:border-cyan-400/30"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
+            </div>
           </motion.div>
 
           {/* Gallery Grid */}
@@ -698,10 +775,27 @@ export default function Gallery() {
                       transition={{ delay: idx * 0.05 }}
                     >
                       <TiltCard>
-                        <div className={`glass-card rounded-2xl overflow-hidden ${statusConfig.glow} hover:border-cyan-400/20 transition-all duration-300`}>
+                        <div className={`glass-card rounded-2xl overflow-hidden ${statusConfig.glow} hover:border-cyan-400/20 transition-all duration-300 ${selectMode && selectedIds.has(video.id) ? 'ring-2 ring-violet-400/60' : ''}`}>
                           <div className="p-5">
                             {/* Header */}
                             <div className="flex items-start justify-between gap-3 mb-4">
+                              {selectMode && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    toggleSelect(video.id)
+                                  }}
+                                  className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
+                                    selectedIds.has(video.id) 
+                                      ? 'bg-violet-500 border-violet-500' 
+                                      : 'border-zinc-600 hover:border-violet-400'
+                                  }`}
+                                >
+                                  {selectedIds.has(video.id) && (
+                                    <CheckCircle2 className="w-3 h-3 text-white" />
+                                  )}
+                                </button>
+                              )}
                               <h3 className="text-sm font-semibold text-white line-clamp-2 flex-1 leading-snug">
                                 {video.topic}
                               </h3>
@@ -879,6 +973,47 @@ export default function Gallery() {
             video={selectedVideo}
             onClose={() => setSelectedVideo(null)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Bulk Delete Floating Action Bar */}
+      <AnimatePresence>
+        {selectMode && selectedIds.size > 0 && (
+          <motion.div
+            initial={{ y: 100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 100, opacity: 0 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50"
+          >
+            <div className="glass-card rounded-2xl px-6 py-3 flex items-center gap-4 border border-violet-400/30 shadow-2xl shadow-violet-900/40">
+              <button
+                onClick={selectAll}
+                className="text-xs text-zinc-400 hover:text-white transition-colors underline"
+              >
+                {selectedIds.size === videos.length ? 'Deselect All' : 'Select All'}
+              </button>
+              <span className="text-sm font-semibold text-violet-400">
+                {selectedIds.size} selected
+              </span>
+              <Button
+                onClick={handleBulkDelete}
+                disabled={bulkDeleting}
+                className="h-9 bg-red-600 hover:bg-red-500 text-white text-sm px-5"
+              >
+                {bulkDeleting ? (
+                  <>
+                    <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Delete {selectedIds.size}
+                  </>
+                )}
+              </Button>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
 

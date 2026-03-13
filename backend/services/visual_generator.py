@@ -6,7 +6,6 @@ import httpx
 import aiofiles
 import time
 import random
-import math
 
 logger = logging.getLogger(__name__)
 
@@ -46,19 +45,12 @@ class VisualGenerator:
         self.veo_timeout = 300
         self.rate_limit_delay = 35  # seconds between Gemini image requests
         
-        # Color palettes for gradient fallback (cinematic tones)
-        self.color_palettes = [
-            [(20, 20, 40), (80, 40, 120)],      # Deep purple
-            [(10, 30, 50), (30, 100, 150)],      # Ocean blue
-            [(40, 20, 10), (150, 80, 30)],       # Warm amber
-            [(10, 40, 30), (30, 120, 80)],       # Forest green
-            [(50, 10, 30), (150, 40, 80)],       # Crimson
-            [(15, 15, 35), (60, 60, 140)],       # Midnight indigo
-            [(40, 30, 10), (180, 140, 60)],      # Golden hour
-            [(20, 30, 40), (70, 110, 150)],      # Steel blue
-        ]
+        # Pexels API for real stock images (Tier 3)
+        self.pexels_key = os.getenv("PEXELS_API_KEY", "")
+        if self.pexels_key:
+            logger.info("✅ Pexels API key loaded for stock image fallback")
         
-        logger.info("✅ Visual Engine initialized (Veo + Gemini Image + Gradient Fallback)")
+        logger.info("✅ Visual Engine initialized (Veo + Gemini Image + Pexels Fallback)")
     
     async def generate_clips(self, prompts: List[str], video_id: str) -> Dict[str, Any]:
         """
@@ -279,76 +271,128 @@ class VisualGenerator:
     
     async def _generate_gradient_image(self, prompt: str, video_id: str, index: int) -> Dict[str, Any]:
         """
-        Tier 3: Generate a cinematic gradient image locally (ZERO API cost).
-        Creates a beautiful vertical gradient with subtle noise for texture.
+        Tier 3: Download a real stock photo from Pexels API.
+        Searches for topic-relevant high-quality portrait images.
+        Falls back to a simple gradient only if Pexels also fails.
         """
         try:
-            from PIL import Image, ImageDraw, ImageFilter
+            if self.pexels_key:
+                result = await self._fetch_pexels_image(prompt, video_id, index)
+                if result["success"]:
+                    return result
+                logger.warning(f"  Pexels failed, falling back to gradient: {result.get('error', '')}")
+            
+            # Ultimate fallback: simple gradient
+            return await self._generate_simple_gradient(video_id, index)
+            
+        except Exception as e:
+            logger.error(f"  Tier 3 generation failed: {e}")
+            return await self._generate_simple_gradient(video_id, index)
+    
+    async def _fetch_pexels_image(self, prompt: str, video_id: str, index: int) -> Dict[str, Any]:
+        """Fetch a real stock photo from Pexels API."""
+        try:
+            # Extract key search terms from the visual prompt
+            search_terms = prompt.lower()
+            # Remove common prompt words to get better search results
+            for word in ['cinematic', 'dramatic', 'lighting', 'close-up', 'macro', 'aerial',
+                         'slow motion', 'scene', 'showing', 'view', 'shot', 'professional',
+                         'high quality', 'modern', 'ancient', 'visual', 'image']:
+                search_terms = search_terms.replace(word, '')
+            search_terms = ' '.join(search_terms.split()[:5])  # Keep top 5 meaningful words
+            
+            if not search_terms.strip():
+                search_terms = "industrial manufacturing"
+            
+            logger.info(f"  🔍 Pexels search: '{search_terms}'")
+            
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(
+                    'https://api.pexels.com/v1/search',
+                    params={
+                        'query': search_terms,
+                        'per_page': 6,
+                        'orientation': 'portrait',
+                        'size': 'large',
+                    },
+                    headers={'Authorization': self.pexels_key}
+                )
+                
+                if resp.status_code != 200:
+                    return {"success": False, "error": f"Pexels API error: {resp.status_code}"}
+                
+                data = resp.json()
+                photos = data.get('photos', [])
+                
+                if not photos:
+                    # Try a broader search
+                    resp2 = await client.get(
+                        'https://api.pexels.com/v1/search',
+                        params={'query': search_terms.split()[0] if search_terms.split() else 'technology',
+                                'per_page': 6, 'orientation': 'portrait'},
+                        headers={'Authorization': self.pexels_key}
+                    )
+                    if resp2.status_code == 200:
+                        photos = resp2.json().get('photos', [])
+                
+                if not photos:
+                    return {"success": False, "error": "No Pexels images found"}
+                
+                # Pick a unique image (use index to avoid repetition)
+                photo = photos[index % len(photos)]
+                image_url = photo['src'].get('large2x') or photo['src'].get('large') or photo['src']['original']
+                
+                # Download the image
+                img_resp = await client.get(image_url)
+                if img_resp.status_code != 200:
+                    return {"success": False, "error": f"Image download failed: {img_resp.status_code}"}
+                
+                output_path = os.path.join(self.temp_dir, f"{video_id}_pexels_{index}.jpg")
+                async with aiofiles.open(output_path, 'wb') as f:
+                    await f.write(img_resp.content)
+                
+                size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
+                logger.info(f"  ✅ Pexels image: {size / 1024:.0f}KB from '{photo.get('photographer', 'unknown')}'")
+                
+                return {"success": True, "path": output_path}
+                
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    async def _generate_simple_gradient(self, video_id: str, index: int) -> Dict[str, Any]:
+        """Ultimate fallback: generate a simple gradient image."""
+        try:
+            from PIL import Image, ImageFilter
             import numpy as np
             
             width, height = 1080, 1920
+            palettes = [
+                [(20, 20, 40), (80, 40, 120)],
+                [(10, 30, 50), (30, 100, 150)],
+                [(40, 20, 10), (150, 80, 30)],
+                [(10, 40, 30), (30, 120, 80)],
+                [(50, 10, 30), (150, 40, 80)],
+                [(15, 15, 35), (60, 60, 140)],
+            ]
+            color_top, color_bottom = palettes[index % len(palettes)]
             
-            # Pick a unique color palette for this scene
-            palette_idx = index % len(self.color_palettes)
-            color_top, color_bottom = self.color_palettes[palette_idx]
-            
-            # Create gradient image
             img_array = np.zeros((height, width, 3), dtype=np.uint8)
-            
             for y in range(height):
-                progress = y / height
-                # Smooth S-curve for more cinematic look
-                smooth = progress * progress * (3 - 2 * progress)
-                
-                r = int(color_top[0] + (color_bottom[0] - color_top[0]) * smooth)
-                g = int(color_top[1] + (color_bottom[1] - color_top[1]) * smooth)
-                b = int(color_top[2] + (color_bottom[2] - color_top[2]) * smooth)
-                
-                img_array[y, :] = [r, g, b]
+                p = y / height
+                s = p * p * (3 - 2 * p)
+                img_array[y, :] = [
+                    int(color_top[0] + (color_bottom[0] - color_top[0]) * s),
+                    int(color_top[1] + (color_bottom[1] - color_top[1]) * s),
+                    int(color_top[2] + (color_bottom[2] - color_top[2]) * s),
+                ]
             
-            # Add subtle noise for texture (cinematic film grain effect)
             noise = np.random.randint(-8, 8, img_array.shape, dtype=np.int16)
             img_array = np.clip(img_array.astype(np.int16) + noise, 0, 255).astype(np.uint8)
             
-            # Add a subtle vignette effect
-            center_x, center_y = width // 2, height // 2
-            max_dist = math.sqrt(center_x**2 + center_y**2)
-            
-            for y in range(0, height, 4):  # Skip pixels for speed
-                for x in range(0, width, 4):
-                    dist = math.sqrt((x - center_x)**2 + (y - center_y)**2)
-                    vignette = 1.0 - 0.4 * (dist / max_dist) ** 2
-                    for dy in range(min(4, height - y)):
-                        for dx in range(min(4, width - x)):
-                            img_array[y + dy, x + dx] = np.clip(
-                                img_array[y + dy, x + dx] * vignette, 0, 255
-                            ).astype(np.uint8)
-            
-            img = Image.fromarray(img_array)
-            
-            # Add a subtle radial light burst in the center
-            draw = ImageDraw.Draw(img)
-            burst_radius = min(width, height) // 3
-            for r in range(burst_radius, 0, -2):
-                alpha = int(15 * (r / burst_radius))
-                bright = min(255, color_bottom[0] + 80)
-                draw.ellipse(
-                    [center_x - r, center_y - r, center_x + r, center_y + r],
-                    fill=None,
-                    outline=(bright, bright, bright + 20)
-                )
-            
-            # Apply slight blur for smoothness
-            img = img.filter(ImageFilter.GaussianBlur(radius=2))
-            
+            img = Image.fromarray(img_array).filter(ImageFilter.GaussianBlur(radius=2))
             output_path = os.path.join(self.temp_dir, f"{video_id}_grad_{index}.png")
             img.save(output_path, quality=95)
             
-            size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
-            logger.info(f"  Gradient scene saved: {size / 1024:.0f}KB (palette {palette_idx})")
-            
             return {"success": True, "path": output_path}
-            
         except Exception as e:
-            logger.error(f"  Gradient generation failed: {e}")
             return {"success": False, "error": str(e)}

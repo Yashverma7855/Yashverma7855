@@ -22,7 +22,7 @@ except ImportError:
 
 # Configuration
 FASTAPI_BASE_URL = "http://localhost:8001"
-NEXTJS_BASE_URL = "https://hindi-shorts-gen.preview.emergentagent.com"
+NEXTJS_BASE_URL = "https://hindi-content-studio-1.preview.emergentagent.com"
 
 # Color codes for output
 class Colors:

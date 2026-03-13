@@ -20,16 +20,18 @@ const PIPELINE_STEPS = [
 ]
 
 const TOPIC_SUGGESTIONS = [
-  "Banjo bolt - the tiny invention that saved millions of lives",
-  "How was jewelry making invented 5000 years ago",
-  "The invention of stainless steel that changed everything",
-  "Who invented carbon fiber and why",
-  "How was glass discovered by accident",
-  "The secret behind Kevlar - the accidental invention",
-  "Who invented the grinding wheel and when",
-  "How rubber was invented by Charles Goodyear",
-  "The discovery of titanium and its impact on aerospace",
-  "Who invented the ball bearing and how it changed machines"
+  "Black Holes",
+  "Samosa",
+  "Bitcoin",
+  "Honey",
+  "WiFi",
+  "Diamond",
+  "Sleep",
+  "Rubber",
+  "Compass",
+  "Mirror",
+  "DNA",
+  "Chocolate"
 ]
 
 export default function Dashboard() {
@@ -149,8 +151,8 @@ export default function Dashboard() {
                 <span className="text-glow-violet text-violet-400">Shorts</span>
               </h1>
               <p className="text-zinc-500 text-lg max-w-xl mx-auto">
-                Generate 60-second animated Hindi Shorts from a single topic. 
-                Powered by Gemini, ElevenLabs & Luma AI.
+                Type ANY word or phrase. Get a high-retention Hindi/Hinglish YouTube Short 
+                using the How, When, Where, Why framework.
               </p>
             </motion.div>
 
@@ -194,13 +196,13 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-white">Generate New Short</h2>
-                  <p className="text-sm text-zinc-500">Enter any topic - inventions, manufacturing, jewelry, materials, tools...</p>
+                  <p className="text-sm text-zinc-500">Enter any word or phrase — we'll build the story around How, When, Where, Why</p>
                 </div>
               </div>
 
               <div className="relative mb-4">
                 <Input
-                  placeholder="e.g., banjo bolt, jewelry making, carbon fiber, grinding wheel..."
+                  placeholder="e.g., Bitcoin, Samosa, Black Hole, DNA, Sleep..."
                   value={topic}
                   onChange={(e) => { setTopic(e.target.value); setError('') }}
                   onKeyDown={(e) => e.key === 'Enter' && !loading && handleGenerate()}

@@ -11,7 +11,7 @@ from datetime import datetime
 
 # Test Configuration  
 FASTAPI_BASE_URL = "http://localhost:8001"
-EXTERNAL_BASE_URL = "https://hindi-shorts-gen.preview.emergentagent.com"
+EXTERNAL_BASE_URL = "https://hindi-content-studio-1.preview.emergentagent.com"
 COMPLETED_VIDEO_ID = "f3be0dd2-7463-4359-affe-6d54f3b16dd6"
 
 class FocusedTester:
