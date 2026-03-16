@@ -227,11 +227,13 @@ OUTPUT FORMAT (respond ONLY with this JSON):
 
 VISUAL PROMPT RULES:
 - Write EXACTLY 6 visual prompts in English
-- Each describes a UNIQUE, cinematic scene (absolutely NO repetition!)
-- Use: "extreme close-up", "dramatic lighting", "slow motion", "aerial view", "macro shot", "time-lapse"
+- Each describes a UNIQUE, 2D animated illustration style scene (absolutely NO repetition!)
+- STYLE: "2D animated illustration, flat design, vibrant colors, digital art, cartoon style"
+- Use: "wide shot", "close-up", "bird's eye view", "dramatic angle", "side view", "isometric"
 - NO text overlays, NO human faces, focus on objects/processes/environments/landscapes
-- Each scene must be VISUALLY DISTINCT — different camera angle, different subject, different mood
-- Make visuals SEARCHABLE on stock photo sites (use concrete nouns, not abstract concepts)
+- Each scene must be VISUALLY DISTINCT — different camera angle, different subject, different color palette
+- Make visuals descriptive with concrete objects (not abstract concepts)
+- Include color mood: "warm orange tones", "cool blue palette", "neon green accents"
 
 CAPTION RULES:
 - Split into 6 segments matching the framework (~10 seconds each)
@@ -243,14 +245,14 @@ SEO RULES:
 - hashtags: EXACTLY 5 hashtags. Must include #Shorts and #MindBlown. Topic-relevant."""
     
     def _generate_default_visual_prompts(self, topic: str) -> List[str]:
-        """Generate 6 default visual prompts for the How/When/Where/Why framework."""
+        """Generate 6 default visual prompts in 2D animated illustration style."""
         return [
-            f"Extreme close-up of {topic} with dramatic dark cinematic lighting, shallow depth of field, mysterious mood",
-            f"Wide landscape showing the natural environment or origin place related to {topic}, golden hour, epic scale",
-            f"Historical vintage scene related to {topic}, warm sepia tones, old workshop or ancient setting",
-            f"Detailed macro shot showing the intricate process or mechanism of {topic}, precision, industrial beauty",
-            f"Modern high-tech application of {topic}, clean futuristic environment, blue neon lighting",
-            f"Stunning aerial or panoramic view showing the massive scale impact of {topic}, dramatic clouds, cinematic composition"
+            f"2D animated illustration of {topic}, vibrant colors, flat design, dramatic close-up view, dark background with neon accents",
+            f"2D cartoon style wide landscape showing the origin or natural habitat of {topic}, warm golden tones, digital art illustration",
+            f"Colorful 2D animated scene of ancient or historical setting related to {topic}, vintage warm palette, isometric view, flat design",
+            f"2D illustrated diagram showing how {topic} works internally, cross-section view, bright educational style, clean vector art",
+            f"Modern 2D animated illustration of {topic} in today's world, cool blue and purple tones, futuristic flat design",
+            f"Epic 2D animated panoramic view showing the global impact of {topic}, vibrant gradients, bird's eye view, digital art"
         ]
     
     def _split_into_captions(self, text: str, max_segments: int = 6) -> List[str]:

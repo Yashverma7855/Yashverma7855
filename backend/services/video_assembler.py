@@ -94,36 +94,58 @@ class VideoAssembler:
                 "error_details": {"service": "moviepy", "step": "assembly", "message": str(e)}
             }
     
-    # ─── KEN BURNS EFFECT ────────────────────────────────────────────
+    # ─── DYNAMIC 2D ANIMATION EFFECT ──────────────────────────────────
     
     def _create_ken_burns_clip(self, image_path, duration, width=1080, height=1920):
-        """Create a Ken Burns animated clip from a static image."""
+        """Create dynamic animated clip from static 2D illustration with varied effects."""
         from moviepy import ImageClip, VideoClip
         import numpy as np
         
         try:
             img_clip = ImageClip(image_path)
-            zoom_type = random.choice(["zoom_in", "zoom_out"])
-            start_scale = 1.3 if zoom_type == "zoom_in" else 1.0
-            end_scale = 1.0 if zoom_type == "zoom_in" else 1.3
             
-            max_scale = max(start_scale, end_scale)
+            # Pick a random animation style for variety
+            anim_type = random.choice(["zoom_in", "zoom_out", "pan_left", "pan_right", "zoom_pan"])
+            
             img_w, img_h = img_clip.size
-            fit_scale = max((width * max_scale) / img_w, (height * max_scale) / img_h)
+            # Scale up more for panning room
+            overscan = 1.4
+            fit_scale = max((width * overscan) / img_w, (height * overscan) / img_h)
             new_w, new_h = int(img_w * fit_scale), int(img_h * fit_scale)
             resized = img_clip.resized((new_w, new_h))
             base_frame = resized.get_frame(0)
             
             def make_frame(t):
                 progress = min(1.0, max(0.0, t / duration)) if duration > 0 else 0
+                # Smooth easing
                 eased = progress * progress * (3 - 2 * progress)
-                current_scale = start_scale + (end_scale - start_scale) * eased
                 
-                crop_w = int(width / current_scale * fit_scale)
-                crop_h = int(height / current_scale * fit_scale)
-                cx, cy = new_w // 2, new_h // 2
-                x1 = max(0, cx - crop_w // 2)
-                y1 = max(0, cy - crop_h // 2)
+                if anim_type == "zoom_in":
+                    scale = 1.0 + 0.3 * (1 - eased)
+                    cx, cy = new_w // 2, new_h // 2
+                elif anim_type == "zoom_out":
+                    scale = 1.0 + 0.3 * eased
+                    cx, cy = new_w // 2, new_h // 2
+                elif anim_type == "pan_left":
+                    scale = 1.1
+                    pan_range = int(new_w * 0.15)
+                    cx = new_w // 2 + int(pan_range * (1 - eased)) - pan_range // 2
+                    cy = new_h // 2
+                elif anim_type == "pan_right":
+                    scale = 1.1
+                    pan_range = int(new_w * 0.15)
+                    cx = new_w // 2 - int(pan_range * (1 - eased)) + pan_range // 2
+                    cy = new_h // 2
+                else:  # zoom_pan combo
+                    scale = 1.0 + 0.2 * eased
+                    pan_range = int(new_w * 0.1)
+                    cx = new_w // 2 + int(pan_range * (eased - 0.5))
+                    cy = new_h // 2 + int(pan_range * 0.3 * (eased - 0.5))
+                
+                crop_w = int(width * scale)
+                crop_h = int(height * scale)
+                x1 = max(0, min(cx - crop_w // 2, new_w - crop_w))
+                y1 = max(0, min(cy - crop_h // 2, new_h - crop_h))
                 x2 = min(new_w, x1 + crop_w)
                 y2 = min(new_h, y1 + crop_h)
                 
@@ -136,7 +158,7 @@ class VideoAssembler:
             return clip
             
         except Exception as e:
-            logger.warning(f"  Ken Burns failed: {e}, using static image")
+            logger.warning(f"  Animation effect failed: {e}, using static image")
             from moviepy import ImageClip
             return ImageClip(image_path).with_duration(duration).resized((width, height))
     

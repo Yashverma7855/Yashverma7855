@@ -298,18 +298,35 @@ class VisualGenerator:
             import re
             search_terms = re.sub(r'scene\s*\d+\s*:?\s*', '', search_terms)
             search_terms = re.sub(r'\[.*?\]', '', search_terms)  # Remove brackets
-            # Remove common prompt words to get better search results
-            for word in ['cinematic', 'dramatic', 'lighting', 'close-up', 'macro', 'aerial',
+            # Remove common style/prompt words to get the SUBJECT
+            style_words = ['cinematic', 'dramatic', 'lighting', 'close-up', 'macro', 'aerial',
                          'slow motion', 'scene', 'showing', 'view', 'shot', 'professional',
                          'high quality', 'modern', 'ancient', 'visual', 'image', 'extreme',
                          'detailed', 'stunning', 'panoramic', 'time-lapse', 'hook', 'payoff',
                          'wide', 'dark', 'neon', 'blue', 'golden', 'warm', 'epic',
                          'futuristic', 'vintage', 'shallow depth', 'field', 'mysterious',
-                         'mood', 'composition', 'setting', 'environment', 'sec']:
+                         'mood', 'composition', 'setting', 'environment', 'sec',
+                         '2d', 'animated', 'illustration', 'flat design', 'vibrant',
+                         'colors', 'digital art', 'cartoon style', 'vector', 'isometric',
+                         'bird\'s eye', 'side', 'cool', 'purple', 'tones', 'accents',
+                         'palette', 'gradients', 'bright', 'educational', 'clean',
+                         'cross-section', 'background', 'panoramic', 'colorful', 'orange']
+            for word in style_words:
                 search_terms = search_terms.replace(word, '')
             # Clean up and keep meaningful words
-            words = [w.strip() for w in search_terms.split() if len(w.strip()) > 2]
-            search_terms = ' '.join(words[:4])  # Keep top 4 meaningful words
+            words = [w.strip().strip(',') for w in search_terms.split() if len(w.strip().strip(',')) > 2]
+            # Deduplicate while preserving order
+            seen = set()
+            unique_words = []
+            for w in words:
+                if w not in seen:
+                    seen.add(w)
+                    unique_words.append(w)
+            search_terms = ' '.join(unique_words[:5])  # Keep top 5 meaningful words
+            
+            # Add "illustration" to bias toward illustrated content
+            if search_terms.strip():
+                search_terms = f"illustration {search_terms}".strip()
             
             if not search_terms.strip():
                 search_terms = "industrial manufacturing"
