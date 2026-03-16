@@ -17,3 +17,4 @@ moviepy==2.1.1
 python-multipart==0.0.20
 aiofiles==24.1.0
 gTTS==2.5.4
+sarvamai==0.1.27
