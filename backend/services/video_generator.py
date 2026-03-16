@@ -159,7 +159,7 @@ class VideoGenerator:
                     "script": script
                 }
             
-            final_video_path = assembly_result["video_path"]
+            final_video_path = assembly_result.get("video_path") or assembly_result.get("file_path")
             logger.info(f"✅ Final video assembled: {final_video_path}")
             
             # ── AUTO-CLEANUP ─────────────────────────────────────────────

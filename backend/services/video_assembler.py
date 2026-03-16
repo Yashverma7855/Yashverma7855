@@ -3,40 +3,69 @@ import logging
 import asyncio
 import random
 import re
+import math
+import numpy as np
 from typing import Dict, List, Any
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 logger = logging.getLogger(__name__)
 
 
+# ═══════════════════════════════════════════════════════════════
+# SCENE COLOR THEMES — Each framework section gets unique colors
+# ═══════════════════════════════════════════════════════════════
+SCENE_THEMES = [
+    # HOOK — Bold, attention-grabbing
+    {"bg1": (220, 40, 60), "bg2": (50, 10, 30), "accent": (255, 200, 50), "text": (255, 255, 255), "emoji": "🔥", "label": "HOOK"},
+    # WHY — Deep, emotional
+    {"bg1": (100, 20, 180), "bg2": (20, 10, 60), "accent": (200, 150, 255), "text": (255, 255, 255), "emoji": "❓", "label": "WHY"},
+    # WHERE — Earthy, origin
+    {"bg1": (30, 130, 80), "bg2": (10, 40, 30), "accent": (100, 255, 180), "text": (255, 255, 255), "emoji": "📍", "label": "WHERE"},
+    # WHEN — Golden, historical
+    {"bg1": (200, 150, 30), "bg2": (60, 40, 10), "accent": (255, 220, 100), "text": (255, 255, 255), "emoji": "⏰", "label": "WHEN"},
+    # HOW — Technical, blue
+    {"bg1": (20, 100, 200), "bg2": (10, 30, 80), "accent": (100, 200, 255), "text": (255, 255, 255), "emoji": "⚙️", "label": "HOW"},
+    # PAYOFF — Neon, mind-blowing
+    {"bg1": (200, 50, 200), "bg2": (30, 10, 50), "accent": (255, 100, 255), "text": (255, 255, 255), "emoji": "💥", "label": "MIND-BLOW"},
+]
+
+
 class VideoAssembler:
     """
-    Assemble final video with:
-    - 6 unique scenes (anti-repetition) + Ken Burns for images
-    - "Scroll-Stopper" 2-word captions with neon-violet glow
-    - Engagement progress bar (neon-cyan, fills 0-100%)
-    - AI-Generated watermark
-    - Ultrafast encoding
+    2D Animated Video Assembler — Creates smooth cartoon-style animated videos.
+    
+    Each scene in the How/When/Where/Why framework gets:
+    - Unique color theme with animated gradient background
+    - Animated keyword text matching the script
+    - Smooth crossfade transitions between scenes
+    - Progress bar at top
+    - No center subtitles
     """
     
-    FONT_PATH = '/usr/share/fonts/truetype/freefont/FreeSans.ttf'
-    FONT_BOLD_PATH = '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'
+    WIDTH = 1080
+    HEIGHT = 1920
+    FPS = 24
     
     def __init__(self):
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
         
-        # Validate fonts exist, fallback if needed
-        if not os.path.exists(self.FONT_BOLD_PATH):
-            self.FONT_BOLD_PATH = self.FONT_PATH
-        if not os.path.exists(self.FONT_PATH):
-            # Find any available TTF font
-            import glob as g
-            fonts = g.glob('/usr/share/fonts/**/*.ttf', recursive=True)
+        # Find available fonts
+        self.font_path = '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'
+        self.font_regular = '/usr/share/fonts/truetype/freefont/FreeSans.ttf'
+        if not os.path.exists(self.font_path):
+            import glob
+            fonts = glob.glob('/usr/share/fonts/**/*Bold*.ttf', recursive=True)
             if fonts:
-                self.FONT_PATH = fonts[0]
-                self.FONT_BOLD_PATH = fonts[0]
+                self.font_path = fonts[0]
+            else:
+                fonts = glob.glob('/usr/share/fonts/**/*.ttf', recursive=True)
+                if fonts:
+                    self.font_path = fonts[0]
+        if not os.path.exists(self.font_regular):
+            self.font_regular = self.font_path
         
-        logger.info("✅ VideoAssembler initialized (Captions + ProgressBar + KenBurns)")
+        logger.info("✅ VideoAssembler initialized (2D Animated Engine)")
     
     async def assemble_video(
         self,
@@ -46,32 +75,14 @@ class VideoAssembler:
         caption_segments: List[str],
         topic: str
     ) -> Dict[str, Any]:
-        """Assemble final video from a mix of video clips and images."""
+        """Assemble 2D animated video from script segments + voiceover."""
         try:
-            logger.info(f"🎬 Assembling final video with {len(video_clips)} assets...")
-            
-            valid_assets = []
-            for asset in video_clips:
-                path = asset.get("path", asset) if isinstance(asset, dict) else asset
-                asset_type = asset.get("type", "video") if isinstance(asset, dict) else "video"
-                if os.path.exists(path):
-                    valid_assets.append({"path": path, "type": asset_type})
-                else:
-                    logger.warning(f"⚠️ Asset not found: {path}")
-            
-            if not valid_assets:
-                return {
-                    "success": False,
-                    "error": "No valid assets found for assembly",
-                    "error_details": {"service": "moviepy", "step": "assembly", "message": "All asset files missing"}
-                }
-            
-            logger.info(f"Valid: {len(valid_assets)} assets ({sum(1 for a in valid_assets if a['type']=='video')} vid, {sum(1 for a in valid_assets if a['type']=='image')} img)")
+            logger.info(f"🎬 Assembling 2D animated video for '{topic}'...")
             
             try:
                 result = await asyncio.wait_for(
                     asyncio.to_thread(
-                        self._assemble_sync, video_id, valid_assets, voiceover_path, caption_segments, topic
+                        self._assemble_animated, video_id, voiceover_path, caption_segments, topic
                     ),
                     timeout=480
                 )
@@ -94,394 +105,306 @@ class VideoAssembler:
                 "error_details": {"service": "moviepy", "step": "assembly", "message": str(e)}
             }
     
-    # ─── DYNAMIC 2D ANIMATION EFFECT ──────────────────────────────────
-    
-    def _create_ken_burns_clip(self, image_path, duration, width=1080, height=1920):
-        """Create dynamic animated clip from static 2D illustration with varied effects."""
-        from moviepy import ImageClip, VideoClip
-        import numpy as np
+    def _assemble_animated(self, video_id, voiceover_path, caption_segments, topic):
+        """Core assembly: Generate 2D animated frames + combine with audio."""
+        from moviepy import AudioFileClip, VideoClip, CompositeVideoClip
         
-        try:
-            img_clip = ImageClip(image_path)
+        # Load voiceover
+        logger.info("Loading voiceover...")
+        voiceover = AudioFileClip(voiceover_path)
+        target_duration = min(voiceover.duration, 60.0)
+        if voiceover.duration > target_duration:
+            voiceover = voiceover.subclipped(0, target_duration)
+        logger.info(f"Target duration: {target_duration:.1f}s")
+        
+        # Prepare scene data — split captions into 6 scenes
+        scenes = self._prepare_scenes(caption_segments, topic, target_duration)
+        logger.info(f"Prepared {len(scenes)} scenes")
+        
+        # Pre-render key frames for each scene to speed up
+        scene_cache = {}
+        for i, scene in enumerate(scenes):
+            scene_cache[i] = self._prerender_scene_elements(scene, i)
+            logger.info(f"  Pre-rendered scene {i+1}: '{scene['keywords'][:30]}...'")
+        
+        # Create the animated video clip
+        transition_duration = 0.5  # seconds for crossfade
+        
+        def make_frame(t):
+            """Generate frame at time t."""
+            # Determine which scene we're in
+            scene_idx = 0
+            elapsed = 0
+            for i, scene in enumerate(scenes):
+                if t < elapsed + scene['duration']:
+                    scene_idx = i
+                    break
+                elapsed += scene['duration']
+            else:
+                scene_idx = len(scenes) - 1
             
-            # Pick a random animation style for variety
-            anim_type = random.choice(["zoom_in", "zoom_out", "pan_left", "pan_right", "zoom_pan"])
+            scene = scenes[scene_idx]
+            scene_start = sum(s['duration'] for s in scenes[:scene_idx])
+            local_t = t - scene_start
+            progress = local_t / scene['duration'] if scene['duration'] > 0 else 0
             
-            img_w, img_h = img_clip.size
-            # Scale up more for panning room
-            overscan = 1.4
-            fit_scale = max((width * overscan) / img_w, (height * overscan) / img_h)
-            new_w, new_h = int(img_w * fit_scale), int(img_h * fit_scale)
-            resized = img_clip.resized((new_w, new_h))
-            base_frame = resized.get_frame(0)
+            # Generate current scene frame
+            frame = self._render_scene_frame(scene, scene_idx, local_t, progress, scene_cache[scene_idx])
             
-            def make_frame(t):
-                progress = min(1.0, max(0.0, t / duration)) if duration > 0 else 0
-                # Smooth easing
-                eased = progress * progress * (3 - 2 * progress)
-                
-                if anim_type == "zoom_in":
-                    scale = 1.0 + 0.3 * (1 - eased)
-                    cx, cy = new_w // 2, new_h // 2
-                elif anim_type == "zoom_out":
-                    scale = 1.0 + 0.3 * eased
-                    cx, cy = new_w // 2, new_h // 2
-                elif anim_type == "pan_left":
-                    scale = 1.1
-                    pan_range = int(new_w * 0.15)
-                    cx = new_w // 2 + int(pan_range * (1 - eased)) - pan_range // 2
-                    cy = new_h // 2
-                elif anim_type == "pan_right":
-                    scale = 1.1
-                    pan_range = int(new_w * 0.15)
-                    cx = new_w // 2 - int(pan_range * (1 - eased)) + pan_range // 2
-                    cy = new_h // 2
-                else:  # zoom_pan combo
-                    scale = 1.0 + 0.2 * eased
-                    pan_range = int(new_w * 0.1)
-                    cx = new_w // 2 + int(pan_range * (eased - 0.5))
-                    cy = new_h // 2 + int(pan_range * 0.3 * (eased - 0.5))
-                
-                crop_w = int(width * scale)
-                crop_h = int(height * scale)
-                x1 = max(0, min(cx - crop_w // 2, new_w - crop_w))
-                y1 = max(0, min(cy - crop_h // 2, new_h - crop_h))
-                x2 = min(new_w, x1 + crop_w)
-                y2 = min(new_h, y1 + crop_h)
-                
-                cropped = base_frame[y1:y2, x1:x2]
-                from PIL import Image
-                pil_img = Image.fromarray(cropped).resize((width, height), Image.LANCZOS)
-                return np.array(pil_img)
+            # Check if we're in transition zone (last 0.5s of scene)
+            if scene_idx < len(scenes) - 1:
+                time_to_end = scene['duration'] - local_t
+                if time_to_end < transition_duration and time_to_end > 0:
+                    # Crossfade to next scene
+                    next_scene = scenes[scene_idx + 1]
+                    next_frame = self._render_scene_frame(next_scene, scene_idx + 1, 0, 0, scene_cache[scene_idx + 1])
+                    alpha = 1.0 - (time_to_end / transition_duration)
+                    frame = (frame * (1 - alpha) + next_frame * alpha).astype(np.uint8)
             
-            clip = VideoClip(make_frame, duration=duration).with_fps(24)
-            return clip
-            
-        except Exception as e:
-            logger.warning(f"  Animation effect failed: {e}, using static image")
-            from moviepy import ImageClip
-            return ImageClip(image_path).with_duration(duration).resized((width, height))
-    
-    # ─── 2-WORD SCROLL-STOPPER CAPTIONS ──────────────────────────────
-    
-    def _create_caption_overlays(self, script_text, target_duration, width=1080, height=1920):
-        """
-        Create 2-word-at-a-time caption overlays synced to audio.
-        Style: Large, centered, bold white text with neon-violet outer glow.
-        """
-        from moviepy import TextClip, CompositeVideoClip, VideoClip
-        import numpy as np
-        
-        logger.info("📝 Creating 2-word scroll-stopper captions...")
-        
-        # Split script into individual words
-        words = re.split(r'\s+', script_text.strip())
-        words = [w for w in words if w]
-        
-        if not words:
-            return []
-        
-        # For 60-second videos, show 3-4 words at a time for better readability
-        # Cap to max ~15 caption chunks to keep rendering fast
-        words_per_chunk = max(3, len(words) // 15)  # Dynamic: more words = more per chunk
-        chunks = []
-        for i in range(0, len(words), words_per_chunk):
-            chunk = ' '.join(words[i:i + words_per_chunk])
-            chunks.append(chunk)
-        
-        # Hard cap at 15 chunks for performance
-        if len(chunks) > 15:
-            chunks = chunks[:15]
-        
-        if not chunks:
-            return []
-        
-        # Calculate timing: distribute chunks evenly across duration
-        chunk_duration = target_duration / len(chunks)
-        
-        caption_clips = []
-        
-        for idx, chunk_text in enumerate(chunks):
-            start_time = idx * chunk_duration
-            
-            try:
-                # Create the glow (violet stroke) layer
-                glow_clip = TextClip(
-                    text=chunk_text,
-                    font_size=72,
-                    color='white',
-                    font=self.FONT_BOLD_PATH,
-                    stroke_color='#8B5CF6',
-                    stroke_width=5,
-                    text_align='center',
-                    size=(width - 120, None),
-                    method='caption',
-                ).with_position('center').with_start(start_time).with_duration(chunk_duration)
-                
-                # Create the sharp white text layer on top
-                text_clip = TextClip(
-                    text=chunk_text,
-                    font_size=72,
-                    color='white',
-                    font=self.FONT_BOLD_PATH,
-                    text_align='center',
-                    size=(width - 120, None),
-                    method='caption',
-                ).with_position('center').with_start(start_time).with_duration(chunk_duration)
-                
-                caption_clips.append(glow_clip)
-                caption_clips.append(text_clip)
-                
-            except Exception as e:
-                logger.warning(f"  Caption chunk {idx} failed: {e}")
-                continue
-        
-        logger.info(f"  Created {len(chunks)} caption chunks ({chunk_duration:.2f}s each)")
-        return caption_clips
-    
-    # ─── ENGAGEMENT PROGRESS BAR ─────────────────────────────────────
-    
-    def _create_progress_bar(self, target_duration, width=1080, height=1920):
-        """
-        Create a neon-cyan progress bar at the top of the frame.
-        Fills from 0% to 100% over the video duration.
-        """
-        from moviepy import VideoClip
-        import numpy as np
-        
-        logger.info("📊 Creating engagement progress bar...")
-        
-        bar_height = 6  # Thin, elegant bar
-        
-        def make_progress_frame(t):
-            frame = np.zeros((bar_height, width, 3), dtype=np.uint8)
-            progress = min(1.0, t / target_duration) if target_duration > 0 else 0
-            fill_width = int(progress * width)
-            
-            if fill_width > 0:
-                # Neon cyan color: #00D9FF = (0, 217, 255)
-                frame[:, :fill_width] = [0, 217, 255]
-                
-                # Add a bright glow tip at the leading edge
-                glow_width = min(20, fill_width)
-                if glow_width > 0:
-                    start = max(0, fill_width - glow_width)
-                    for x in range(start, fill_width):
-                        brightness = 1.0 + 0.5 * ((x - start) / glow_width)
-                        frame[:, x] = [
-                            min(255, int(0 * brightness)),
-                            min(255, int(230 * brightness)),
-                            255
-                        ]
+            # Add progress bar at top
+            bar_width = int(self.WIDTH * (t / target_duration))
+            frame[0:6, :bar_width] = [0, 220, 255]  # Cyan progress bar
             
             return frame
         
-        progress_clip = VideoClip(make_progress_frame, duration=target_duration)
-        progress_clip = progress_clip.with_fps(24).with_position(('left', 'top'))
+        logger.info(f"Creating {target_duration:.1f}s animated video at {self.FPS}fps...")
+        video = VideoClip(make_frame, duration=target_duration).with_fps(self.FPS)
+        final = video.with_audio(voiceover)
         
-        return progress_clip
-    
-    # ─── MAIN ASSEMBLY ───────────────────────────────────────────────
-    
-    def _assemble_sync(self, video_id, assets, voiceover_path, caption_segments, topic):
-        """Synchronous assembly with captions, progress bar, Ken Burns."""
-        final_video = None
-        voiceover = None
-        loaded_clips = []
+        # Export
+        output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
+        logger.info(f"Exporting to {output_path}...")
         
-        try:
-            from moviepy import (
-                VideoFileClip, AudioFileClip, concatenate_videoclips,
-                CompositeVideoClip, TextClip, ImageClip
-            )
+        final.write_videofile(
+            output_path,
+            fps=self.FPS,
+            codec='libx264',
+            audio_codec='aac',
+            preset='ultrafast',
+            threads=2,
+            logger=None,
+            ffmpeg_params=[
+                '-pix_fmt', 'yuv420p',
+                '-movflags', '+faststart',
+                '-profile:v', 'baseline',
+                '-level', '3.0'
+            ]
+        )
+        
+        file_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
+        logger.info(f"✅ Video exported: {output_path} ({file_size / 1024 / 1024:.1f}MB)")
+        
+        return {
+            "success": True,
+            "file_path": output_path,
+            "file_size": file_size,
+            "duration": target_duration
+        }
+    
+    def _prepare_scenes(self, caption_segments, topic, total_duration):
+        """Split caption segments into 6 scenes matching the H/W/W/W framework."""
+        # Ensure we have 6 caption segments
+        if not caption_segments or len(caption_segments) == 0:
+            caption_segments = [topic] * 6
+        
+        while len(caption_segments) < 6:
+            caption_segments.append(caption_segments[-1])
+        
+        # Take first 6 segments
+        captions = caption_segments[:6]
+        
+        # Scene durations (proportional to framework)
+        # HOOK: short, WHY: medium, WHERE+WHEN: longer, HOW: medium, PAYOFF: short
+        ratios = [0.12, 0.18, 0.20, 0.15, 0.20, 0.15]
+        durations = [total_duration * r for r in ratios]
+        
+        scenes = []
+        for i, (caption, dur) in enumerate(zip(captions, durations)):
+            theme = SCENE_THEMES[i % len(SCENE_THEMES)]
+            # Extract key words from caption for display
+            keywords = self._extract_keywords(caption)
+            scenes.append({
+                'caption': caption,
+                'keywords': keywords,
+                'duration': dur,
+                'theme': theme,
+                'index': i
+            })
+        
+        return scenes
+    
+    def _extract_keywords(self, text):
+        """Extract display-worthy keywords from caption text."""
+        # Remove common filler words, keep impactful ones
+        text = re.sub(r'[।!?,.;:\-\[\]()]', ' ', text)
+        words = text.split()
+        # Keep first 4-6 meaningful words
+        keywords = [w for w in words if len(w) > 1][:6]
+        return ' '.join(keywords)
+    
+    def _prerender_scene_elements(self, scene, scene_idx):
+        """Pre-render static elements for a scene to speed up frame generation."""
+        theme = scene['theme']
+        
+        # Create gradient background
+        bg = self._create_gradient(theme['bg1'], theme['bg2'])
+        
+        # Create floating circles/particles positions
+        particles = []
+        random.seed(scene_idx * 42)  # Deterministic per scene
+        for _ in range(12):
+            particles.append({
+                'x': random.randint(50, self.WIDTH - 50),
+                'y': random.randint(100, self.HEIGHT - 100),
+                'r': random.randint(20, 80),
+                'speed': random.uniform(0.3, 1.5),
+                'phase': random.uniform(0, 2 * math.pi),
+                'alpha': random.randint(30, 80)
+            })
+        
+        return {
+            'bg': bg,
+            'particles': particles,
+        }
+    
+    def _create_gradient(self, color1, color2):
+        """Create a smooth vertical gradient background as numpy array."""
+        gradient = np.zeros((self.HEIGHT, self.WIDTH, 3), dtype=np.uint8)
+        for y in range(self.HEIGHT):
+            ratio = y / self.HEIGHT
+            # Non-linear gradient for more visual interest
+            ratio = ratio * ratio  # Darker at top, lighter at bottom
+            r = int(color1[0] * (1 - ratio) + color2[0] * ratio)
+            g = int(color1[1] * (1 - ratio) + color2[1] * ratio)
+            b = int(color1[2] * (1 - ratio) + color2[2] * ratio)
+            gradient[y, :] = [r, g, b]
+        return gradient
+    
+    def _render_scene_frame(self, scene, scene_idx, local_t, progress, cache):
+        """Render a single frame for a scene at time local_t."""
+        theme = scene['theme']
+        
+        # Start with gradient background
+        frame = cache['bg'].copy()
+        
+        # Convert to PIL for drawing
+        img = Image.fromarray(frame)
+        draw = ImageDraw.Draw(img, 'RGBA')
+        
+        # 1. Animated floating particles/circles
+        for p in cache['particles']:
+            # Gentle floating animation
+            offset_y = math.sin(local_t * p['speed'] + p['phase']) * 30
+            offset_x = math.cos(local_t * p['speed'] * 0.7 + p['phase']) * 20
+            x = int(p['x'] + offset_x)
+            y = int(p['y'] + offset_y)
+            r = p['r']
+            alpha = p['alpha']
+            color = (*theme['accent'], alpha)
+            draw.ellipse([x - r, y - r, x + r, y + r], fill=color)
+        
+        # 2. Scene label at top (e.g., "🔥 HOOK", "❓ WHY")
+        label_alpha = min(1.0, progress * 5) if progress < 0.2 else (min(1.0, (1 - progress) * 5) if progress > 0.8 else 1.0)
+        if label_alpha > 0.1:
+            try:
+                label_font = ImageFont.truetype(self.font_path, 42)
+            except Exception:
+                label_font = ImageFont.load_default()
+            label_text = f"{theme['emoji']} {theme['label']}"
+            label_color = (*theme['accent'], int(label_alpha * 200))
+            bbox = draw.textbbox((0, 0), label_text, font=label_font)
+            lw = bbox[2] - bbox[0]
+            draw.text(((self.WIDTH - lw) // 2, 80), label_text, font=label_font, fill=label_color)
+        
+        # 3. Large animated emoji in center
+        emoji_scale = self._ease_out_back(min(1.0, progress * 3))  # Bounces in
+        if emoji_scale > 0.05:
+            try:
+                emoji_size = int(120 * emoji_scale)
+                emoji_font = ImageFont.truetype(self.font_path, max(20, emoji_size))
+                emoji_text = theme['emoji']
+                bbox = draw.textbbox((0, 0), emoji_text, font=emoji_font)
+                ew = bbox[2] - bbox[0]
+                # Gentle float
+                float_y = int(math.sin(local_t * 2) * 15)
+                draw.text(((self.WIDTH - ew) // 2, 350 + float_y), emoji_text, font=emoji_font, fill=(255, 255, 255, 220))
+            except Exception:
+                pass
+        
+        # 4. Keywords text — the main visual text matching the script
+        keywords = scene['keywords']
+        if keywords:
+            words = keywords.split()
+            # Animate words appearing one by one
+            word_delay = 0.15  # seconds between each word appearing
+            y_start = 650
             
-            # Load voiceover
-            logger.info("Loading voiceover...")
-            voiceover = AudioFileClip(voiceover_path)
-            # Cap at 60 seconds for YouTube Shorts
-            target_duration = min(voiceover.duration, 60.0)
-            logger.info(f"Target duration: {target_duration:.1f}s (voiceover: {voiceover.duration:.1f}s)")
+            try:
+                main_font = ImageFont.truetype(self.font_path, 72)
+                sub_font = ImageFont.truetype(self.font_regular, 48)
+            except Exception:
+                main_font = ImageFont.load_default()
+                sub_font = main_font
             
-            # Trim voiceover if longer than target
-            if voiceover.duration > target_duration:
-                voiceover = voiceover.subclipped(0, target_duration)
-            
-            target_width, target_height = 1080, 1920
-            num_scenes = max(6, len(assets))
-            scene_duration = target_duration / num_scenes
-            
-            # ── Create scene clips ───────────────────────────────────────
-            scene_clips = []
-            
-            for idx, asset in enumerate(assets):
-                try:
-                    if asset["type"] == "video":
-                        clip = VideoFileClip(asset["path"])
-                        loaded_clips.append(clip)
-                        clip_w, clip_h = clip.size
-                        scale = max(target_width / clip_w, target_height / clip_h)
-                        clip = clip.resized(scale)
-                        clip = clip.cropped(
-                            x_center=clip.w / 2, y_center=clip.h / 2,
-                            width=target_width, height=target_height
-                        )
-                        if clip.duration >= scene_duration:
-                            clip = clip.subclipped(0, scene_duration)
-                        else:
-                            loops = int(scene_duration / clip.duration) + 1
-                            clip = concatenate_videoclips([clip] * loops).subclipped(0, scene_duration)
-                        scene_clips.append(clip)
-                        
-                    elif asset["type"] == "image":
-                        kb_clip = self._create_ken_burns_clip(
-                            asset["path"], scene_duration, target_width, target_height
-                        )
-                        scene_clips.append(kb_clip)
-                        
-                except Exception as e:
-                    logger.warning(f"  Asset {idx + 1} failed: {e}")
+            for wi, word in enumerate(words):
+                word_t = local_t - wi * word_delay
+                if word_t < 0:
                     continue
-            
-            if not scene_clips:
-                return {"success": False, "error": "No clips loaded", "error_details": {"service": "moviepy", "step": "clip_loading", "message": "All failed"}}
-            
-            # ── Anti-repetition fill ─────────────────────────────────────
-            total_dur = sum(c.duration for c in scene_clips)
-            if total_dur < target_duration:
-                image_assets = [a for a in assets if a["type"] == "image"]
-                fill_idx = 0
-                while sum(c.duration for c in scene_clips) < target_duration:
-                    remaining = target_duration - sum(c.duration for c in scene_clips)
-                    fd = min(scene_duration, remaining + 0.5)
-                    if fd < 1 or not image_assets:
-                        break
-                    try:
-                        img_asset = image_assets[fill_idx % len(image_assets)]
-                        fill_clip = self._create_ken_burns_clip(img_asset["path"], fd, target_width, target_height)
-                        scene_clips.append(fill_clip)
-                    except Exception:
-                        break
-                    fill_idx += 1
-                    if fill_idx > 10:
-                        break
-            
-            # ── Concatenate scenes ───────────────────────────────────────
-            logger.info(f"Concatenating {len(scene_clips)} scenes...")
-            base_video = concatenate_videoclips(scene_clips, method="compose")
-            if base_video.duration > target_duration:
-                base_video = base_video.subclipped(0, target_duration)
-            
-            # ── Build composite layers ───────────────────────────────────
-            layers = [base_video]
-            
-            # Layer 1: Semi-transparent bottom gradient for caption readability
-            try:
-                import numpy as np
-                def make_gradient_frame(t):
-                    frame = np.zeros((target_height, target_width, 4), dtype=np.uint8)
-                    # Bottom 30% gradient from transparent to semi-black
-                    gradient_start = int(target_height * 0.6)
-                    for y in range(gradient_start, target_height):
-                        alpha = int(180 * ((y - gradient_start) / (target_height - gradient_start)))
-                        frame[y, :, 3] = alpha  # Alpha channel
-                    return frame[:, :, :3]  # Return RGB only
                 
-                from moviepy import VideoClip
-                gradient_overlay = VideoClip(make_gradient_frame, duration=target_duration).with_fps(24)
-                gradient_overlay = gradient_overlay.with_position((0, 0)).with_opacity(0.6)
-                layers.append(gradient_overlay)
-            except Exception as grad_err:
-                logger.warning(f"  Gradient overlay failed (non-critical): {grad_err}")
-            
-            # Layer 2: Scroll-stopper 2-word captions
+                # Animate: slide up + fade in
+                word_progress = min(1.0, word_t / 0.4)
+                word_alpha = int(self._ease_out_cubic(word_progress) * 255)
+                slide_offset = int((1 - self._ease_out_cubic(word_progress)) * 50)
+                
+                # Alternate between large and medium text for visual rhythm
+                font = main_font if wi % 2 == 0 else sub_font
+                color = theme['accent'] if wi % 2 == 0 else theme['text']
+                
+                bbox = draw.textbbox((0, 0), word, font=font)
+                tw = bbox[2] - bbox[0]
+                th = bbox[3] - bbox[1]
+                
+                x = (self.WIDTH - tw) // 2
+                y = y_start + wi * (th + 25) + slide_offset
+                
+                # Only draw if on screen
+                if y < self.HEIGHT - 200:
+                    # Draw shadow
+                    draw.text((x + 3, y + 3), word, font=font, fill=(0, 0, 0, word_alpha // 2))
+                    # Draw text
+                    draw.text((x, y), word, font=font, fill=(*color, word_alpha))
+        
+        # 5. Decorative lines/shapes
+        line_progress = min(1.0, progress * 2)
+        line_width = int(self.WIDTH * 0.6 * self._ease_out_cubic(line_progress))
+        line_x = (self.WIDTH - line_width) // 2
+        draw.rectangle([line_x, 580, line_x + line_width, 584], fill=(*theme['accent'], 150))
+        
+        # 6. Small bottom caption text (subtle, not intrusive)
+        if progress > 0.1 and progress < 0.95:
             try:
-                # Build the full script text from caption_segments
-                script_text = ' '.join(caption_segments) if caption_segments else topic
-                caption_clips = self._create_caption_overlays(script_text, target_duration, target_width, target_height)
-                layers.extend(caption_clips)
-            except Exception as cap_err:
-                logger.warning(f"  Captions failed (non-critical): {cap_err}")
-            
-            # Layer 3: Progress bar at top
-            try:
-                progress_bar = self._create_progress_bar(target_duration, target_width, target_height)
-                layers.append(progress_bar)
-            except Exception as pb_err:
-                logger.warning(f"  Progress bar failed (non-critical): {pb_err}")
-            
-            # Layer 4: AI-Generated watermark
-            try:
-                watermark = TextClip(
-                    text="AI-Generated",
-                    font_size=16,
-                    color='white',
-                    font=self.FONT_PATH,
-                ).with_position((10, 20)).with_duration(target_duration).with_opacity(0.4)
-                layers.append(watermark)
-            except Exception as wm_err:
-                logger.warning(f"  Watermark failed (non-critical): {wm_err}")
-            
-            # ── Composite all layers ─────────────────────────────────────
-            logger.info(f"Compositing {len(layers)} layers...")
-            final_video = CompositeVideoClip(layers, size=(target_width, target_height))
-            
-            # Set audio
-            trimmed_audio = voiceover.subclipped(0, min(target_duration, voiceover.duration))
-            final_video = final_video.with_audio(trimmed_audio)
-            
-            # ── Export ───────────────────────────────────────────────────
-            output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
-            logger.info(f"Exporting to {output_path} (ultrafast)...")
-            
-            final_video.write_videofile(
-                output_path,
-                codec='libx264',
-                audio_codec='aac',
-                fps=24,
-                preset='ultrafast',
-                threads=2,
-                ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-profile:v', 'baseline', '-level', '3.0'],
-                logger=None
-            )
-            
-            file_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0
-            vid_count = sum(1 for a in assets if a['type'] == 'video')
-            img_count = sum(1 for a in assets if a['type'] == 'image')
-            
-            logger.info(f"✅ Final video: {output_path} ({file_size / 1024 / 1024:.1f}MB, {target_duration:.1f}s)")
-            
-            return {
-                "success": True,
-                "video_path": output_path,
-                "duration": target_duration,
-                "file_size": file_size,
-                "scenes_used": len(scene_clips),
-                "video_clips": vid_count,
-                "image_clips": img_count
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ MoviePy assembly error: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-            return {
-                "success": False,
-                "error": str(e),
-                "error_details": {"service": "moviepy", "step": "assembly", "message": str(e)}
-            }
-        finally:
-            for clip in loaded_clips:
-                try:
-                    clip.close()
-                except Exception:
-                    pass
-            if voiceover:
-                try:
-                    voiceover.close()
-                except Exception:
-                    pass
-            if final_video:
-                try:
-                    final_video.close()
-                except Exception:
-                    pass
+                caption_font = ImageFont.truetype(self.font_regular, 32)
+                caption_text = scene['caption'][:60]  # Trim to fit
+                bbox = draw.textbbox((0, 0), caption_text, font=caption_font)
+                cw = bbox[2] - bbox[0]
+                cx = max(20, (self.WIDTH - cw) // 2)
+                # Semi-transparent background for readability
+                draw.rectangle([cx - 15, self.HEIGHT - 160, cx + cw + 15, self.HEIGHT - 115], fill=(0, 0, 0, 140))
+                draw.text((cx, self.HEIGHT - 155), caption_text, font=caption_font, fill=(255, 255, 255, 200))
+            except Exception:
+                pass
+        
+        return np.array(img.convert('RGB'))
+    
+    # ─── EASING FUNCTIONS ──────────────────────────────────────
+    
+    def _ease_out_cubic(self, t):
+        return 1 - (1 - t) ** 3
+    
+    def _ease_out_back(self, t):
+        c1 = 1.70158
+        c3 = c1 + 1
+        return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
+    
+    def _ease_in_out_sine(self, t):
+        return -(math.cos(math.pi * t) - 1) / 2
