@@ -100,6 +100,7 @@ youtube_uploader = YouTubeUploader()
 # Pydantic Models
 class VideoRequest(BaseModel):
     topic: str
+    voice: Optional[str] = "aditya"
 
 
 class VideoResponse(BaseModel):
@@ -138,6 +139,36 @@ async def health_check():
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat()
     }
+
+
+@app.get("/api/suggest-topics")
+async def suggest_topics():
+    """Use Gemini to suggest 5 trending Hindi YouTube Shorts topics."""
+    try:
+        import google.genai as genai
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents="""Suggest 5 trending, viral-worthy topics for Hindi YouTube Shorts. 
+            Each topic should be a single word or short phrase (2-3 words max).
+            Focus on topics that are: surprising, educational, currently trending in India.
+            Mix categories: science, food, history, technology, nature.
+            
+            Return ONLY a JSON array of 5 strings. Example: ["topic1", "topic2", "topic3", "topic4", "topic5"]
+            No explanation, no markdown, just the JSON array."""
+        )
+        
+        import json
+        text = response.text.strip()
+        # Clean markdown if present
+        if text.startswith('```'):
+            text = text.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+        topics = json.loads(text)
+        return {"topics": topics[:5]}
+    except Exception as e:
+        logger.warning(f"Topic suggestion failed: {e}")
+        return {"topics": ["Quantum Computing", "Indian Spices", "Mars Colony", "Yoga Science", "Cryptocurrency"]}
 
 
 # Video Generation Endpoints
@@ -183,7 +214,8 @@ async def generate_video(
         background_tasks.add_task(
             generate_video_pipeline,
             video_id,
-            request.topic
+            request.topic,
+            request.voice or "aditya"
         )
         
         return VideoResponse(
@@ -205,13 +237,13 @@ async def generate_video(
         )
 
 
-async def generate_video_pipeline(video_id: str, topic: str):
+async def generate_video_pipeline(video_id: str, topic: str, voice: str = "aditya"):
     """Background task for complete video generation pipeline with real-time step tracking."""
     try:
-        logger.info(f"🎬 Starting video generation pipeline for ID: {video_id}")
+        logger.info(f"🎬 Starting video generation pipeline for ID: {video_id} (voice: {voice})")
         
         # Generate the complete video
-        result = await video_generator.generate_complete_video(video_id, topic)
+        result = await video_generator.generate_complete_video(video_id, topic, voice=voice)
         
         if result["success"]:
             # Convert local path to servable URL

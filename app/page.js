@@ -9,39 +9,45 @@ import StarfieldBackground from '@/components/StarfieldBackground'
 import { 
   Sparkles, Video, Mic, Film, Wand2, ChevronRight, 
   Lightbulb, ArrowRight, LayoutGrid, Settings, Zap,
-  AlertCircle, Loader2, TrendingUp
+  AlertCircle, Loader2, TrendingUp, Plus, X, Layers,
+  Volume2, Brain, Shuffle
 } from 'lucide-react'
 
 const PIPELINE_STEPS = [
   { icon: Sparkles, label: 'Script', desc: 'AI Hindi Script' },
-  { icon: Mic, label: 'Voice', desc: 'ElevenLabs TTS' },
-  { icon: Film, label: 'Video', desc: 'Cinematic Clips' },
+  { icon: Mic, label: 'Voice', desc: 'Sarvam AI TTS' },
+  { icon: Film, label: 'Visuals', desc: '2D Animation' },
   { icon: Wand2, label: 'Assembly', desc: 'Final Render' }
 ]
 
+const VOICES = [
+  { id: 'aditya', name: 'Aditya', desc: 'Sharp & Clear (Male)', emoji: '🎙️' },
+  { id: 'shubh', name: 'Shubh', desc: 'Friendly & Casual (Male)', emoji: '😊' },
+  { id: 'arvind', name: 'Arvind', desc: 'Professional (Male)', emoji: '👔' },
+  { id: 'mansi', name: 'Mansi', desc: 'Warm & Engaging (Female)', emoji: '🌸' },
+  { id: 'amartya', name: 'Amartya', desc: 'Deep & Authoritative (Male)', emoji: '🎯' },
+]
+
 const TOPIC_SUGGESTIONS = [
-  "Black Holes",
-  "Samosa",
-  "Bitcoin",
-  "Honey",
-  "WiFi",
-  "Diamond",
-  "Sleep",
-  "Rubber",
-  "Compass",
-  "Mirror",
-  "DNA",
-  "Chocolate"
+  "Black Holes", "Samosa", "Bitcoin", "Honey", "WiFi", "Diamond",
+  "Sleep", "Rubber", "Compass", "Mirror", "DNA", "Chocolate",
+  "Coffee", "Pyramids", "Internet", "Gravity", "Fire", "Music"
 ]
 
 export default function Dashboard() {
   const router = useRouter()
   const [topic, setTopic] = useState('')
+  const [batchTopics, setBatchTopics] = useState([])
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedVoice, setSelectedVoice] = useState('aditya')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
+  const [showVoices, setShowVoices] = useState(false)
   const [videoCount, setVideoCount] = useState(null)
   const [mounted, setMounted] = useState(false)
+  const [aiTopics, setAiTopics] = useState([])
+  const [loadingAiTopics, setLoadingAiTopics] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -60,8 +66,35 @@ export default function Dashboard() {
     }
   }
 
+  const fetchAiTopics = async () => {
+    setLoadingAiTopics(true)
+    try {
+      const response = await fetch('/api/backend/suggest-topics')
+      if (response.ok) {
+        const data = await response.json()
+        setAiTopics(data.topics || [])
+      }
+    } catch (err) {
+      console.error('Failed to fetch AI topics:', err)
+    } finally {
+      setLoadingAiTopics(false)
+    }
+  }
+
+  const addToBatch = () => {
+    if (topic.trim() && batchTopics.length < 10) {
+      setBatchTopics([...batchTopics, topic.trim()])
+      setTopic('')
+    }
+  }
+
+  const removeBatchTopic = (idx) => {
+    setBatchTopics(batchTopics.filter((_, i) => i !== idx))
+  }
+
   const handleGenerate = async () => {
-    if (!topic.trim()) {
+    const topics = batchMode ? batchTopics : [topic.trim()]
+    if (topics.length === 0 || (topics.length === 1 && !topics[0])) {
       setError('Please enter a topic')
       return
     }
@@ -70,24 +103,41 @@ export default function Dashboard() {
     setError('')
 
     try {
-      const response = await fetch('/api/backend/generate-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: topic.trim() })
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        if (response.status === 409) {
-          setError(data.detail?.message || 'A video with this topic already exists')
-        } else {
-          setError(data.detail || data.error || 'Failed to start video generation')
+      if (batchMode && topics.length > 1) {
+        // Batch generation
+        const results = []
+        for (const t of topics) {
+          const response = await fetch('/api/backend/generate-video', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic: t, voice: selectedVoice })
+          })
+          const data = await response.json()
+          if (response.ok) results.push(data)
         }
-        return
+        if (results.length > 0) {
+          router.push('/gallery')
+        } else {
+          setError('Failed to start batch generation')
+        }
+      } else {
+        // Single generation
+        const response = await fetch('/api/backend/generate-video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic: topics[0], voice: selectedVoice })
+        })
+        const data = await response.json()
+        if (!response.ok) {
+          if (response.status === 409) {
+            setError(data.detail?.message || 'A video with this topic already exists')
+          } else {
+            setError(data.detail || data.error || 'Failed to start video generation')
+          }
+          return
+        }
+        router.push(`/track/${data.id}`)
       }
-
-      router.push(`/track/${data.id}`)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -96,6 +146,8 @@ export default function Dashboard() {
   }
 
   if (!mounted) return null
+
+  const currentVoice = VOICES.find(v => v.id === selectedVoice) || VOICES[0]
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -123,27 +175,19 @@ export default function Dashboard() {
                 <LayoutGrid className="w-4 h-4 mr-2" />
                 Gallery
               </Button>
-              <Button
-                variant="ghost"
-                onClick={() => router.push('/settings')}
-                className="text-zinc-400 hover:text-violet-400 hover:bg-violet-400/5 transition-all"
-              >
-                <Settings className="w-4 h-4 mr-2" />
-                Settings
-              </Button>
             </div>
           </div>
         </nav>
 
         {/* Hero Section */}
-        <div className="flex-1 flex items-center justify-center px-6 py-12">
+        <div className="flex-1 flex items-center justify-center px-6 py-8">
           <div className="w-full max-w-4xl">
             {/* Title */}
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, ease: 'easeOut' }}
-              className="text-center mb-12"
+              className="text-center mb-10"
             >
               <h1 className="text-5xl md:text-6xl font-black tracking-tight mb-4">
                 <span className="text-glow-cyan text-cyan-400">Hindi</span>{' '}
@@ -156,12 +200,12 @@ export default function Dashboard() {
               </p>
             </motion.div>
 
-            {/* Pipeline Steps Visualization */}
+            {/* Pipeline Steps */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="flex items-center justify-center gap-2 md:gap-4 mb-12"
+              className="flex items-center justify-center gap-2 md:gap-4 mb-10"
             >
               {PIPELINE_STEPS.map((step, idx) => (
                 <div key={idx} className="flex items-center gap-2 md:gap-4">
@@ -188,29 +232,99 @@ export default function Dashboard() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.4 }}
-              className="glass-card rounded-2xl p-8 glow-cyan animate-border-glow mb-8"
+              className="glass-card rounded-2xl p-8 glow-cyan animate-border-glow mb-6"
             >
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-cyan-500/20 flex items-center justify-center">
-                  <Video className="w-5 h-5 text-cyan-400" />
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-cyan-500/20 flex items-center justify-center">
+                    <Video className="w-5 h-5 text-cyan-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-white">Generate New Short</h2>
+                    <p className="text-sm text-zinc-500">Enter any word or phrase — How, When, Where, Why</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold text-white">Generate New Short</h2>
-                  <p className="text-sm text-zinc-500">Enter any word or phrase — we'll build the story around How, When, Where, Why</p>
-                </div>
+                {/* Batch Mode Toggle */}
+                <button
+                  onClick={() => setBatchMode(!batchMode)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                    batchMode 
+                      ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30' 
+                      : 'bg-zinc-800/50 text-zinc-500 border border-zinc-700/50 hover:text-violet-400'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  Batch ({batchMode ? 'ON' : 'OFF'})
+                </button>
               </div>
 
+              {/* Voice Selector */}
+              <div className="mb-4">
+                <button
+                  onClick={() => setShowVoices(!showVoices)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-black/30 border border-white/5 hover:border-cyan-500/30 transition-all w-full"
+                >
+                  <Volume2 className="w-4 h-4 text-cyan-400" />
+                  <span className="text-sm text-zinc-300">Voice: <span className="text-cyan-400 font-medium">{currentVoice.emoji} {currentVoice.name}</span></span>
+                  <span className="text-xs text-zinc-600 ml-1">— {currentVoice.desc}</span>
+                  <ChevronRight className={`w-4 h-4 text-zinc-600 ml-auto transition-transform ${showVoices ? 'rotate-90' : ''}`} />
+                </button>
+                <AnimatePresence>
+                  {showVoices && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mt-2 grid grid-cols-2 md:grid-cols-3 gap-2"
+                    >
+                      {VOICES.map((voice) => (
+                        <button
+                          key={voice.id}
+                          onClick={() => { setSelectedVoice(voice.id); setShowVoices(false) }}
+                          className={`p-3 rounded-xl text-left transition-all border ${
+                            selectedVoice === voice.id
+                              ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
+                              : 'bg-black/20 border-white/5 text-zinc-400 hover:border-cyan-500/20'
+                          }`}
+                        >
+                          <div className="text-lg mb-1">{voice.emoji}</div>
+                          <div className="text-sm font-medium">{voice.name}</div>
+                          <div className="text-[10px] text-zinc-500">{voice.desc}</div>
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Topic Input */}
               <div className="relative mb-4">
-                <Input
-                  placeholder="e.g., Bitcoin, Samosa, Black Hole, DNA, Sleep..."
-                  value={topic}
-                  onChange={(e) => { setTopic(e.target.value); setError('') }}
-                  onKeyDown={(e) => e.key === 'Enter' && !loading && handleGenerate()}
-                  onFocus={() => setShowSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                  className="h-14 bg-black/40 border-white/10 text-white placeholder:text-zinc-600 text-base rounded-xl glow-input focus:border-cyan-500/50 transition-all pr-4"
-                  disabled={loading}
-                />
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="e.g., Bitcoin, Samosa, Black Hole, DNA, Sleep..."
+                    value={topic}
+                    onChange={(e) => { setTopic(e.target.value); setError('') }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !loading) {
+                        if (batchMode) addToBatch()
+                        else handleGenerate()
+                      }
+                    }}
+                    onFocus={() => setShowSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                    className="h-14 bg-black/40 border-white/10 text-white placeholder:text-zinc-600 text-base rounded-xl glow-input focus:border-cyan-500/50 transition-all"
+                    disabled={loading}
+                  />
+                  {batchMode && (
+                    <Button
+                      onClick={addToBatch}
+                      disabled={!topic.trim() || batchTopics.length >= 10}
+                      className="h-14 px-4 bg-violet-600/20 text-violet-400 border border-violet-500/20 hover:bg-violet-600/30 rounded-xl"
+                    >
+                      <Plus className="w-5 h-5" />
+                    </Button>
+                  )}
+                </div>
 
                 {/* Topic Suggestions Dropdown */}
                 <AnimatePresence>
@@ -221,15 +335,54 @@ export default function Dashboard() {
                       exit={{ opacity: 0, y: -5 }}
                       className="absolute top-full left-0 right-0 mt-2 glass-card rounded-xl p-2 max-h-64 overflow-y-auto z-50 border border-cyan-500/10"
                     >
-                      <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-500">
-                        <Lightbulb className="w-3 h-3 text-yellow-500" />
-                        Popular Topics
+                      {/* AI Topic Suggestions */}
+                      {aiTopics.length > 0 && (
+                        <>
+                          <div className="flex items-center gap-2 px-3 py-2 text-xs text-violet-400">
+                            <Brain className="w-3 h-3" />
+                            AI Trending Topics
+                          </div>
+                          {aiTopics.map((t, idx) => (
+                            <button
+                              key={`ai-${idx}`}
+                              onMouseDown={() => {
+                                if (batchMode) {
+                                  setBatchTopics([...batchTopics, t])
+                                } else {
+                                  setTopic(t)
+                                }
+                                setShowSuggestions(false)
+                              }}
+                              className="w-full text-left px-3 py-2.5 text-sm text-violet-300 hover:text-violet-400 hover:bg-violet-400/5 rounded-lg transition-all"
+                            >
+                              🔥 {t}
+                            </button>
+                          ))}
+                          <div className="border-b border-white/5 my-1"></div>
+                        </>
+                      )}
+                      <div className="flex items-center justify-between px-3 py-2">
+                        <div className="flex items-center gap-2 text-xs text-zinc-500">
+                          <Lightbulb className="w-3 h-3 text-yellow-500" />
+                          Popular Topics
+                        </div>
+                        <button
+                          onMouseDown={fetchAiTopics}
+                          className="flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300"
+                        >
+                          {loadingAiTopics ? <Loader2 className="w-3 h-3 animate-spin" /> : <Shuffle className="w-3 h-3" />}
+                          AI Suggest
+                        </button>
                       </div>
                       {TOPIC_SUGGESTIONS.map((suggestion, idx) => (
                         <button
                           key={idx}
                           onMouseDown={() => {
-                            setTopic(suggestion)
+                            if (batchMode) {
+                              setBatchTopics([...batchTopics, suggestion])
+                            } else {
+                              setTopic(suggestion)
+                            }
                             setShowSuggestions(false)
                           }}
                           className="w-full text-left px-3 py-2.5 text-sm text-zinc-300 hover:text-cyan-400 hover:bg-cyan-400/5 rounded-lg transition-all"
@@ -241,6 +394,21 @@ export default function Dashboard() {
                   )}
                 </AnimatePresence>
               </div>
+
+              {/* Batch Topics Display */}
+              {batchMode && batchTopics.length > 0 && (
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {batchTopics.map((t, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-400 text-sm">
+                      {t}
+                      <button onClick={() => removeBatchTopic(idx)} className="hover:text-red-400">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <span className="text-xs text-zinc-600 self-center">{batchTopics.length}/10 topics</span>
+                </div>
+              )}
 
               <AnimatePresence>
                 {error && (
@@ -258,18 +426,18 @@ export default function Dashboard() {
 
               <Button
                 onClick={handleGenerate}
-                disabled={loading}
+                disabled={loading || (batchMode && batchTopics.length === 0)}
                 className="w-full h-12 bg-gradient-to-r from-cyan-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 text-white font-semibold rounded-xl text-base transition-all duration-300 shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/30"
               >
                 {loading ? (
                   <>
                     <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Initializing Pipeline...
+                    {batchMode ? `Generating ${batchTopics.length} Videos...` : 'Initializing Pipeline...'}
                   </>
                 ) : (
                   <>
                     <Zap className="w-5 h-5 mr-2" />
-                    Generate Short
+                    {batchMode ? `Generate ${batchTopics.length} Shorts` : 'Generate Short'}
                     <ArrowRight className="w-5 h-5 ml-2" />
                   </>
                 )}
@@ -290,7 +458,7 @@ export default function Dashboard() {
                 <div className="text-xs text-zinc-500 font-medium">Videos Created</div>
               </div>
               <div className="glass-card rounded-xl p-5 text-center hover:glow-violet transition-all duration-300">
-                <div className="text-3xl font-bold text-violet-400 mb-1">4</div>
+                <div className="text-3xl font-bold text-violet-400 mb-1">5</div>
                 <div className="text-xs text-zinc-500 font-medium">AI Services</div>
               </div>
               <div className="glass-card rounded-xl p-5 text-center hover:glow-green transition-all duration-300">

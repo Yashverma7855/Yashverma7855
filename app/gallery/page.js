@@ -942,6 +942,33 @@ export default function Gallery() {
                                     <Package className="w-3 h-3 mr-1.5" />
                                     SEO Pack
                                   </Button>
+                                  {!video.youtube_url && (
+                                    <Button
+                                      size="sm"
+                                      onClick={async () => {
+                                        try {
+                                          const res = await fetch(`/api/backend/youtube/upload?video_id=${video.id}`, { method: 'POST' })
+                                          if (res.ok) {
+                                            alert('YouTube upload started! Check back soon.')
+                                          } else {
+                                            const data = await res.json()
+                                            if (data?.detail?.includes('authenticate')) {
+                                              window.location.href = '/api/backend/auth/google'
+                                            } else {
+                                              alert(data?.detail || 'Upload failed')
+                                            }
+                                          }
+                                        } catch (err) {
+                                          window.location.href = '/api/backend/auth/google'
+                                        }
+                                      }}
+                                      className="h-8 bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 text-xs"
+                                      title="Upload to YouTube"
+                                    >
+                                      <Youtube className="w-3 h-3 mr-1.5" />
+                                      Upload
+                                    </Button>
+                                  )}
                                 </>
                               )}
                               {video.status === 'processing' && (

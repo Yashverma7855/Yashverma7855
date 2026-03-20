@@ -51,7 +51,7 @@ class VoiceGenerator:
         
         logger.info(f"✅ VoiceGenerator ready — Sarvam: {'✅' if self.sarvam_available else '❌'} | ElevenLabs: {'✅' if self.elevenlabs_available else '❌'} | gTTS: ✅ always")
     
-    async def generate_voiceover(self, text: str, video_id: str) -> Dict[str, Any]:
+    async def generate_voiceover(self, text: str, video_id: str, voice: str = "aditya") -> Dict[str, Any]:
         """
         Generate Hindi voiceover with automatic fallback.
         Tier 1: Sarvam AI Bulbul v3 (best for Hindi)
@@ -60,7 +60,7 @@ class VoiceGenerator:
         """
         # Tier 1: Sarvam AI
         if self.sarvam_available:
-            result = await self._try_sarvam(text, video_id)
+            result = await self._try_sarvam(text, video_id, voice=voice)
             if result["success"]:
                 return result
             logger.warning(f"⚠️ Sarvam AI failed: {result.get('error', 'unknown')}")
@@ -76,10 +76,10 @@ class VoiceGenerator:
         logger.info("🔄 Falling back to gTTS (free voice)...")
         return await self._try_gtts(text, video_id)
     
-    async def _try_sarvam(self, text: str, video_id: str) -> Dict[str, Any]:
+    async def _try_sarvam(self, text: str, video_id: str, voice: str = "aditya") -> Dict[str, Any]:
         """Tier 1: Sarvam AI Bulbul v3 — best Hindi TTS engine."""
         try:
-            logger.info("🎙️ Generating voiceover with Sarvam AI (Aditya - Bulbul v3)...")
+            logger.info(f"🎙️ Generating voiceover with Sarvam AI ({voice} - Bulbul v3)...")
             
             # Sarvam has a 2500 char limit - chunk if needed
             chunks = self._chunk_text(text, max_chars=2400)
@@ -93,9 +93,9 @@ class VoiceGenerator:
                     text=chunk,
                     target_language_code="hi-IN",
                     model="bulbul:v3",
-                    speaker="aditya",
-                    pace=1.15,  # Slightly fast for energetic "Curious Expert" feel
-                    temperature=0.8,  # More expressive
+                    speaker=voice,
+                    pace=1.15,
+                    temperature=0.8,
                     output_audio_codec="mp3",
                     speech_sample_rate=24000
                 )

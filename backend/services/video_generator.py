@@ -45,12 +45,12 @@ class VideoGenerator:
         except Exception as e:
             logger.warning(f"Failed to update step status: {e}")
     
-    async def generate_complete_video(self, video_id: str, topic: str) -> Dict[str, Any]:
+    async def generate_complete_video(self, video_id: str, topic: str, voice: str = "aditya") -> Dict[str, Any]:
         """
         Complete video generation pipeline with real-time step tracking.
         """
         try:
-            logger.info(f"🎬 Starting video generation for: {topic}")
+            logger.info(f"🎬 Starting video generation for: {topic} (voice: {voice})")
             
             # ── Step 1: Generate Script ──────────────────────────────────
             logger.info("📝 Step 1/4: Generating script with Gemini...")
@@ -97,7 +97,8 @@ class VideoGenerator:
             
             voiceover_result = await self.voice_gen.generate_voiceover(
                 text=script,
-                video_id=video_id
+                video_id=video_id,
+                voice=voice
             )
             
             if not voiceover_result["success"]:
