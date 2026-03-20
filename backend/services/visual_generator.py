@@ -119,12 +119,28 @@ class VisualGenerator:
                         if "PerDay" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
                             gemini_img_quota_exhausted = True
             
-            # ── Tier 3: Gradient fallback for ANY remaining ──────────────
+            # ── Tier 3: Pexels illustration images for remaining ────────
+            covered_indices = {c["index"] for c in clip_paths}
+            still_remaining = [i for i in range(len(prompts_to_use)) if i not in covered_indices]
+            
+            if still_remaining and self.pexels_key:
+                logger.info(f"🖼️ Tier 3: Fetching {len(still_remaining)} Pexels illustration images...")
+                for idx in still_remaining:
+                    try:
+                        result = await self._fetch_pexels_image(prompts_to_use[idx], video_id, idx)
+                        if result["success"]:
+                            clip_paths.append({"path": result["path"], "type": "image", "index": idx})
+                            logger.info(f"  ✅ Pexels image {idx + 1} OK")
+                    except Exception as e:
+                        logger.warning(f"  ⚠️ Pexels {idx + 1} failed: {e}")
+                        errors.append({"tier": 3, "index": idx, "error": str(e)})
+            
+            # ── Tier 4: Gradient fallback for ANY still remaining ──────────
             covered_indices = {c["index"] for c in clip_paths}
             still_remaining = [i for i in range(len(prompts_to_use)) if i not in covered_indices]
             
             if still_remaining:
-                logger.info(f"🎨 Tier 3: Generating {len(still_remaining)} gradient scenes (zero-cost fallback)...")
+                logger.info(f"🎨 Tier 4: Generating {len(still_remaining)} gradient scenes (zero-cost fallback)...")
                 for idx in still_remaining:
                     try:
                         result = await self._generate_gradient_image(prompts_to_use[idx], video_id, idx)

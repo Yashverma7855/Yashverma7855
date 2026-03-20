@@ -6,40 +6,26 @@ import re
 import math
 import numpy as np
 from typing import Dict, List, Any
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 
 logger = logging.getLogger(__name__)
 
 
-# ═══════════════════════════════════════════════════════════════
-# SCENE COLOR THEMES — Each framework section gets unique colors
-# ═══════════════════════════════════════════════════════════════
+# Scene color themes for overlay tinting
 SCENE_THEMES = [
-    # HOOK — Bold, attention-grabbing
-    {"bg1": (220, 40, 60), "bg2": (50, 10, 30), "accent": (255, 200, 50), "text": (255, 255, 255), "emoji": "🔥", "label": "HOOK"},
-    # WHY — Deep, emotional
-    {"bg1": (100, 20, 180), "bg2": (20, 10, 60), "accent": (200, 150, 255), "text": (255, 255, 255), "emoji": "❓", "label": "WHY"},
-    # WHERE — Earthy, origin
-    {"bg1": (30, 130, 80), "bg2": (10, 40, 30), "accent": (100, 255, 180), "text": (255, 255, 255), "emoji": "📍", "label": "WHERE"},
-    # WHEN — Golden, historical
-    {"bg1": (200, 150, 30), "bg2": (60, 40, 10), "accent": (255, 220, 100), "text": (255, 255, 255), "emoji": "⏰", "label": "WHEN"},
-    # HOW — Technical, blue
-    {"bg1": (20, 100, 200), "bg2": (10, 30, 80), "accent": (100, 200, 255), "text": (255, 255, 255), "emoji": "⚙️", "label": "HOW"},
-    # PAYOFF — Neon, mind-blowing
-    {"bg1": (200, 50, 200), "bg2": (30, 10, 50), "accent": (255, 100, 255), "text": (255, 255, 255), "emoji": "💥", "label": "MIND-BLOW"},
+    {"tint": (220, 40, 60), "accent": (255, 200, 50), "label": "HOOK"},
+    {"tint": (100, 20, 180), "accent": (200, 150, 255), "label": "WHY"},
+    {"tint": (30, 130, 80), "accent": (100, 255, 180), "label": "WHERE"},
+    {"tint": (200, 150, 30), "accent": (255, 220, 100), "label": "WHEN"},
+    {"tint": (20, 100, 200), "accent": (100, 200, 255), "label": "HOW"},
+    {"tint": (200, 50, 200), "accent": (255, 100, 255), "label": "PAYOFF"},
 ]
 
 
 class VideoAssembler:
     """
-    2D Animated Video Assembler — Creates smooth cartoon-style animated videos.
-    
-    Each scene in the How/When/Where/Why framework gets:
-    - Unique color theme with animated gradient background
-    - Animated keyword text matching the script
-    - Smooth crossfade transitions between scenes
-    - Progress bar at top
-    - No center subtitles
+    2D Animated Video Assembler — Uses illustration images as backgrounds
+    with smooth animated transitions. No center subtitles.
     """
     
     WIDTH = 1080
@@ -50,7 +36,6 @@ class VideoAssembler:
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
         
-        # Find available fonts
         self.font_path = '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'
         self.font_regular = '/usr/share/fonts/truetype/freefont/FreeSans.ttf'
         if not os.path.exists(self.font_path):
@@ -65,7 +50,7 @@ class VideoAssembler:
         if not os.path.exists(self.font_regular):
             self.font_regular = self.font_path
         
-        logger.info("✅ VideoAssembler initialized (2D Animated Engine)")
+        logger.info("✅ VideoAssembler initialized (2D Animated + Image Backgrounds)")
     
     async def assemble_video(
         self,
@@ -75,14 +60,23 @@ class VideoAssembler:
         caption_segments: List[str],
         topic: str
     ) -> Dict[str, Any]:
-        """Assemble 2D animated video from script segments + voiceover."""
+        """Assemble 2D animated video with image backgrounds."""
         try:
-            logger.info(f"🎬 Assembling 2D animated video for '{topic}'...")
+            logger.info(f"🎬 Assembling video for '{topic}' with {len(video_clips)} visual assets...")
+            
+            # Extract image paths from video_clips
+            image_paths = []
+            for asset in video_clips:
+                path = asset.get("path", asset) if isinstance(asset, dict) else asset
+                if os.path.exists(path):
+                    image_paths.append(path)
+            
+            logger.info(f"  Found {len(image_paths)} valid image assets")
             
             try:
                 result = await asyncio.wait_for(
                     asyncio.to_thread(
-                        self._assemble_animated, video_id, voiceover_path, caption_segments, topic
+                        self._assemble_animated, video_id, image_paths, voiceover_path, caption_segments, topic
                     ),
                     timeout=480
                 )
@@ -105,9 +99,9 @@ class VideoAssembler:
                 "error_details": {"service": "moviepy", "step": "assembly", "message": str(e)}
             }
     
-    def _assemble_animated(self, video_id, voiceover_path, caption_segments, topic):
-        """Core assembly: Generate 2D animated frames + combine with audio."""
-        from moviepy import AudioFileClip, VideoClip, CompositeVideoClip
+    def _assemble_animated(self, video_id, image_paths, voiceover_path, caption_segments, topic):
+        """Core assembly with image backgrounds + smooth animations."""
+        from moviepy import AudioFileClip, VideoClip
         
         # Load voiceover
         logger.info("Loading voiceover...")
@@ -117,22 +111,19 @@ class VideoAssembler:
             voiceover = voiceover.subclipped(0, target_duration)
         logger.info(f"Target duration: {target_duration:.1f}s")
         
-        # Prepare scene data — split captions into 6 scenes
-        scenes = self._prepare_scenes(caption_segments, topic, target_duration)
+        # Prepare scenes
+        scenes = self._prepare_scenes(caption_segments, image_paths, topic, target_duration)
         logger.info(f"Prepared {len(scenes)} scenes")
         
-        # Pre-render key frames for each scene to speed up
+        # Pre-render scene backgrounds
         scene_cache = {}
         for i, scene in enumerate(scenes):
-            scene_cache[i] = self._prerender_scene_elements(scene, i)
-            logger.info(f"  Pre-rendered scene {i+1}: '{scene['keywords'][:30]}...'")
+            scene_cache[i] = self._prerender_scene(scene, i)
+            logger.info(f"  Pre-rendered scene {i+1}/{len(scenes)}")
         
-        # Create the animated video clip
-        transition_duration = 0.5  # seconds for crossfade
+        transition_dur = 0.6
         
         def make_frame(t):
-            """Generate frame at time t."""
-            # Determine which scene we're in
             scene_idx = 0
             elapsed = 0
             for i, scene in enumerate(scenes):
@@ -148,30 +139,30 @@ class VideoAssembler:
             local_t = t - scene_start
             progress = local_t / scene['duration'] if scene['duration'] > 0 else 0
             
-            # Generate current scene frame
-            frame = self._render_scene_frame(scene, scene_idx, local_t, progress, scene_cache[scene_idx])
+            # Render current scene
+            frame = self._render_frame(scene, scene_idx, local_t, progress, scene_cache[scene_idx])
             
-            # Check if we're in transition zone (last 0.5s of scene)
+            # Crossfade transition
             if scene_idx < len(scenes) - 1:
                 time_to_end = scene['duration'] - local_t
-                if time_to_end < transition_duration and time_to_end > 0:
-                    # Crossfade to next scene
+                if time_to_end < transition_dur and time_to_end > 0:
                     next_scene = scenes[scene_idx + 1]
-                    next_frame = self._render_scene_frame(next_scene, scene_idx + 1, 0, 0, scene_cache[scene_idx + 1])
-                    alpha = 1.0 - (time_to_end / transition_duration)
-                    frame = (frame * (1 - alpha) + next_frame * alpha).astype(np.uint8)
+                    next_frame = self._render_frame(next_scene, scene_idx + 1, 0.01, 0.01, scene_cache[scene_idx + 1])
+                    alpha = 1.0 - (time_to_end / transition_dur)
+                    # Smooth eased transition
+                    alpha = alpha * alpha * (3 - 2 * alpha)
+                    frame = (frame.astype(np.float32) * (1 - alpha) + next_frame.astype(np.float32) * alpha).astype(np.uint8)
             
-            # Add progress bar at top
+            # Progress bar at very top
             bar_width = int(self.WIDTH * (t / target_duration))
-            frame[0:6, :bar_width] = [0, 220, 255]  # Cyan progress bar
+            frame[0:5, :bar_width] = [0, 220, 255]
             
             return frame
         
-        logger.info(f"Creating {target_duration:.1f}s animated video at {self.FPS}fps...")
+        logger.info(f"Creating {target_duration:.1f}s video at {self.FPS}fps...")
         video = VideoClip(make_frame, duration=target_duration).with_fps(self.FPS)
         final = video.with_audio(voiceover)
         
-        # Export
         output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
         logger.info(f"Exporting to {output_path}...")
         
@@ -201,210 +192,196 @@ class VideoAssembler:
             "duration": target_duration
         }
     
-    def _prepare_scenes(self, caption_segments, topic, total_duration):
-        """Split caption segments into 6 scenes matching the H/W/W/W framework."""
-        # Ensure we have 6 caption segments
-        if not caption_segments or len(caption_segments) == 0:
+    def _prepare_scenes(self, caption_segments, image_paths, topic, total_duration):
+        """Prepare 6 scenes with images and captions."""
+        if not caption_segments:
             caption_segments = [topic] * 6
-        
         while len(caption_segments) < 6:
             caption_segments.append(caption_segments[-1])
-        
-        # Take first 6 segments
         captions = caption_segments[:6]
         
-        # Scene durations (proportional to framework)
-        # HOOK: short, WHY: medium, WHERE+WHEN: longer, HOW: medium, PAYOFF: short
+        # Ensure we have 6 images (cycle if fewer)
+        if not image_paths:
+            image_paths = []
+        while len(image_paths) < 6:
+            if image_paths:
+                image_paths.append(image_paths[len(image_paths) % len(image_paths)])
+            else:
+                image_paths.append(None)
+        images = image_paths[:6]
+        
+        # Duration distribution
         ratios = [0.12, 0.18, 0.20, 0.15, 0.20, 0.15]
         durations = [total_duration * r for r in ratios]
         
         scenes = []
-        for i, (caption, dur) in enumerate(zip(captions, durations)):
+        for i, (caption, img_path, dur) in enumerate(zip(captions, images, durations)):
             theme = SCENE_THEMES[i % len(SCENE_THEMES)]
-            # Extract key words from caption for display
-            keywords = self._extract_keywords(caption)
             scenes.append({
                 'caption': caption,
-                'keywords': keywords,
+                'image_path': img_path,
                 'duration': dur,
                 'theme': theme,
                 'index': i
             })
-        
         return scenes
     
-    def _extract_keywords(self, text):
-        """Extract display-worthy keywords from caption text."""
-        # Remove common filler words, keep impactful ones
-        text = re.sub(r'[।!?,.;:\-\[\]()]', ' ', text)
-        words = text.split()
-        # Keep first 4-6 meaningful words
-        keywords = [w for w in words if len(w) > 1][:6]
-        return ' '.join(keywords)
-    
-    def _prerender_scene_elements(self, scene, scene_idx):
-        """Pre-render static elements for a scene to speed up frame generation."""
+    def _prerender_scene(self, scene, scene_idx):
+        """Pre-render the background for a scene."""
+        img_path = scene['image_path']
         theme = scene['theme']
         
-        # Create gradient background
-        bg = self._create_gradient(theme['bg1'], theme['bg2'])
+        if img_path and os.path.exists(img_path):
+            # Load and process the illustration image
+            try:
+                img = Image.open(img_path).convert('RGB')
+                # Resize to cover the full frame (crop to 9:16)
+                img_ratio = img.width / img.height
+                target_ratio = self.WIDTH / self.HEIGHT
+                
+                if img_ratio > target_ratio:
+                    # Image is wider — fit height, crop width
+                    new_h = self.HEIGHT
+                    new_w = int(img_ratio * new_h)
+                    img = img.resize((new_w, new_h), Image.LANCZOS)
+                    left = (new_w - self.WIDTH) // 2
+                    img = img.crop((left, 0, left + self.WIDTH, self.HEIGHT))
+                else:
+                    # Image is taller — fit width, crop height
+                    new_w = self.WIDTH
+                    new_h = int(new_w / img_ratio)
+                    img = img.resize((new_w, new_h), Image.LANCZOS)
+                    top = (new_h - self.HEIGHT) // 2
+                    img = img.crop((0, top, self.WIDTH, top + self.HEIGHT))
+                
+                bg = np.array(img)
+                logger.info(f"  Scene {scene_idx+1}: Using illustration image")
+            except Exception as e:
+                logger.warning(f"  Scene {scene_idx+1}: Image load failed ({e}), using gradient")
+                bg = self._create_gradient(theme['tint'])
+        else:
+            # No image — create animated gradient
+            bg = self._create_gradient(theme['tint'])
+            logger.info(f"  Scene {scene_idx+1}: Using gradient background")
         
-        # Create floating circles/particles positions
+        # Generate particle positions for floating animation
+        random.seed(scene_idx * 42)
         particles = []
-        random.seed(scene_idx * 42)  # Deterministic per scene
-        for _ in range(12):
+        for _ in range(8):
             particles.append({
                 'x': random.randint(50, self.WIDTH - 50),
                 'y': random.randint(100, self.HEIGHT - 100),
-                'r': random.randint(20, 80),
-                'speed': random.uniform(0.3, 1.5),
+                'r': random.randint(15, 50),
+                'speed': random.uniform(0.5, 1.8),
                 'phase': random.uniform(0, 2 * math.pi),
-                'alpha': random.randint(30, 80)
             })
         
-        return {
-            'bg': bg,
-            'particles': particles,
-        }
+        return {'bg': bg, 'particles': particles}
     
-    def _create_gradient(self, color1, color2):
-        """Create a smooth vertical gradient background as numpy array."""
+    def _create_gradient(self, color):
+        """Create gradient background from a theme color."""
         gradient = np.zeros((self.HEIGHT, self.WIDTH, 3), dtype=np.uint8)
         for y in range(self.HEIGHT):
-            ratio = y / self.HEIGHT
-            # Non-linear gradient for more visual interest
-            ratio = ratio * ratio  # Darker at top, lighter at bottom
-            r = int(color1[0] * (1 - ratio) + color2[0] * ratio)
-            g = int(color1[1] * (1 - ratio) + color2[1] * ratio)
-            b = int(color1[2] * (1 - ratio) + color2[2] * ratio)
-            gradient[y, :] = [r, g, b]
+            ratio = (y / self.HEIGHT) ** 1.5
+            r = int(color[0] * (1 - ratio) * 0.6)
+            g = int(color[1] * (1 - ratio) * 0.6)
+            b = int(color[2] * (1 - ratio) * 0.6)
+            gradient[y, :] = [max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))]
         return gradient
     
-    def _render_scene_frame(self, scene, scene_idx, local_t, progress, cache):
-        """Render a single frame for a scene at time local_t."""
+    def _render_frame(self, scene, scene_idx, local_t, progress, cache):
+        """Render a single frame — image background + animated overlay."""
         theme = scene['theme']
+        bg = cache['bg'].copy()
         
-        # Start with gradient background
-        frame = cache['bg'].copy()
+        # Ken Burns effect on background — slow zoom + pan
+        bg = self._apply_ken_burns(bg, local_t, scene['duration'], scene_idx)
         
-        # Convert to PIL for drawing
-        img = Image.fromarray(frame)
+        # Convert to PIL for drawing overlays
+        img = Image.fromarray(bg)
         draw = ImageDraw.Draw(img, 'RGBA')
         
-        # 1. Animated floating particles/circles
+        # 1. Subtle dark vignette at top and bottom for text readability
+        for y in range(200):
+            alpha = int(180 * (1 - y / 200))
+            draw.rectangle([0, y, self.WIDTH, y + 1], fill=(0, 0, 0, alpha))
+        for y in range(self.HEIGHT - 200, self.HEIGHT):
+            alpha = int(150 * ((y - (self.HEIGHT - 200)) / 200))
+            draw.rectangle([0, y, self.WIDTH, y + 1], fill=(0, 0, 0, alpha))
+        
+        # 2. Floating accent particles (subtle, semi-transparent)
         for p in cache['particles']:
-            # Gentle floating animation
-            offset_y = math.sin(local_t * p['speed'] + p['phase']) * 30
-            offset_x = math.cos(local_t * p['speed'] * 0.7 + p['phase']) * 20
+            offset_y = math.sin(local_t * p['speed'] + p['phase']) * 25
+            offset_x = math.cos(local_t * p['speed'] * 0.7 + p['phase']) * 15
             x = int(p['x'] + offset_x)
             y = int(p['y'] + offset_y)
             r = p['r']
-            alpha = p['alpha']
-            color = (*theme['accent'], alpha)
+            color = (*theme['accent'], 40)
             draw.ellipse([x - r, y - r, x + r, y + r], fill=color)
         
-        # 2. Scene label at top (e.g., "🔥 HOOK", "❓ WHY")
-        label_alpha = min(1.0, progress * 5) if progress < 0.2 else (min(1.0, (1 - progress) * 5) if progress > 0.8 else 1.0)
+        # 3. Scene label badge at top-left
+        label_alpha = min(1.0, progress * 4) if progress < 0.2 else (min(1.0, (1 - progress) * 4) if progress > 0.8 else 1.0)
         if label_alpha > 0.1:
             try:
-                label_font = ImageFont.truetype(self.font_path, 42)
-            except Exception:
-                label_font = ImageFont.load_default()
-            label_text = f"{theme['emoji']} {theme['label']}"
-            label_color = (*theme['accent'], int(label_alpha * 200))
-            bbox = draw.textbbox((0, 0), label_text, font=label_font)
-            lw = bbox[2] - bbox[0]
-            draw.text(((self.WIDTH - lw) // 2, 80), label_text, font=label_font, fill=label_color)
-        
-        # 3. Large animated emoji in center
-        emoji_scale = self._ease_out_back(min(1.0, progress * 3))  # Bounces in
-        if emoji_scale > 0.05:
-            try:
-                emoji_size = int(120 * emoji_scale)
-                emoji_font = ImageFont.truetype(self.font_path, max(20, emoji_size))
-                emoji_text = theme['emoji']
-                bbox = draw.textbbox((0, 0), emoji_text, font=emoji_font)
-                ew = bbox[2] - bbox[0]
-                # Gentle float
-                float_y = int(math.sin(local_t * 2) * 15)
-                draw.text(((self.WIDTH - ew) // 2, 350 + float_y), emoji_text, font=emoji_font, fill=(255, 255, 255, 220))
+                label_font = ImageFont.truetype(self.font_path, 36)
+                label_text = theme['label']
+                bbox = draw.textbbox((0, 0), label_text, font=label_font)
+                lw = bbox[2] - bbox[0]
+                # Draw badge background
+                badge_alpha = int(label_alpha * 180)
+                draw.rounded_rectangle([30, 50, 60 + lw, 100], radius=12, fill=(*theme['accent'], badge_alpha))
+                draw.text((45, 55), label_text, font=label_font, fill=(0, 0, 0, int(label_alpha * 255)))
             except Exception:
                 pass
         
-        # 4. Keywords text — the main visual text matching the script
-        keywords = scene['keywords']
-        if keywords:
-            words = keywords.split()
-            # Animate words appearing one by one
-            word_delay = 0.15  # seconds between each word appearing
-            y_start = 650
-            
-            try:
-                main_font = ImageFont.truetype(self.font_path, 72)
-                sub_font = ImageFont.truetype(self.font_regular, 48)
-            except Exception:
-                main_font = ImageFont.load_default()
-                sub_font = main_font
-            
-            for wi, word in enumerate(words):
-                word_t = local_t - wi * word_delay
-                if word_t < 0:
-                    continue
-                
-                # Animate: slide up + fade in
-                word_progress = min(1.0, word_t / 0.4)
-                word_alpha = int(self._ease_out_cubic(word_progress) * 255)
-                slide_offset = int((1 - self._ease_out_cubic(word_progress)) * 50)
-                
-                # Alternate between large and medium text for visual rhythm
-                font = main_font if wi % 2 == 0 else sub_font
-                color = theme['accent'] if wi % 2 == 0 else theme['text']
-                
-                bbox = draw.textbbox((0, 0), word, font=font)
-                tw = bbox[2] - bbox[0]
-                th = bbox[3] - bbox[1]
-                
-                x = (self.WIDTH - tw) // 2
-                y = y_start + wi * (th + 25) + slide_offset
-                
-                # Only draw if on screen
-                if y < self.HEIGHT - 200:
-                    # Draw shadow
-                    draw.text((x + 3, y + 3), word, font=font, fill=(0, 0, 0, word_alpha // 2))
-                    # Draw text
-                    draw.text((x, y), word, font=font, fill=(*color, word_alpha))
-        
-        # 5. Decorative lines/shapes
-        line_progress = min(1.0, progress * 2)
-        line_width = int(self.WIDTH * 0.6 * self._ease_out_cubic(line_progress))
-        line_x = (self.WIDTH - line_width) // 2
-        draw.rectangle([line_x, 580, line_x + line_width, 584], fill=(*theme['accent'], 150))
-        
-        # 6. Small bottom caption text (subtle, not intrusive)
-        if progress > 0.1 and progress < 0.95:
-            try:
-                caption_font = ImageFont.truetype(self.font_regular, 32)
-                caption_text = scene['caption'][:60]  # Trim to fit
-                bbox = draw.textbbox((0, 0), caption_text, font=caption_font)
-                cw = bbox[2] - bbox[0]
-                cx = max(20, (self.WIDTH - cw) // 2)
-                # Semi-transparent background for readability
-                draw.rectangle([cx - 15, self.HEIGHT - 160, cx + cw + 15, self.HEIGHT - 115], fill=(0, 0, 0, 140))
-                draw.text((cx, self.HEIGHT - 155), caption_text, font=caption_font, fill=(255, 255, 255, 200))
-            except Exception:
-                pass
+        # 4. Progress bar glow effect
+        bar_progress = progress
+        bar_width = int(self.WIDTH * bar_progress)
+        if bar_width > 0:
+            draw.rectangle([0, 0, bar_width, 5], fill=(0, 220, 255, 200))
+            # Glow
+            draw.rectangle([max(0, bar_width - 30), 0, bar_width, 8], fill=(0, 220, 255, 120))
         
         return np.array(img.convert('RGB'))
     
-    # ─── EASING FUNCTIONS ──────────────────────────────────────
+    def _apply_ken_burns(self, frame, local_t, duration, scene_idx):
+        """Apply smooth Ken Burns zoom + pan on the background image."""
+        h, w = frame.shape[:2]
+        if h < 10 or w < 10:
+            return frame
+        
+        progress = local_t / duration if duration > 0 else 0
+        eased = progress * progress * (3 - 2 * progress)
+        
+        # Different animation per scene
+        anim = scene_idx % 4
+        zoom = 1.0
+        cx, cy = w // 2, h // 2
+        
+        if anim == 0:  # Slow zoom in
+            zoom = 1.0 + 0.15 * eased
+        elif anim == 1:  # Slow zoom out
+            zoom = 1.15 - 0.15 * eased
+        elif anim == 2:  # Pan right
+            zoom = 1.1
+            cx = int(w * (0.45 + 0.1 * eased))
+        else:  # Pan left
+            zoom = 1.1
+            cx = int(w * (0.55 - 0.1 * eased))
+        
+        # Calculate crop
+        crop_w = int(w / zoom)
+        crop_h = int(h / zoom)
+        x1 = max(0, min(cx - crop_w // 2, w - crop_w))
+        y1 = max(0, min(cy - crop_h // 2, h - crop_h))
+        
+        cropped = frame[y1:y1 + crop_h, x1:x1 + crop_w]
+        
+        # Resize back to original size
+        from PIL import Image as PILImage
+        pil_img = PILImage.fromarray(cropped).resize((w, h), PILImage.LANCZOS)
+        return np.array(pil_img)
     
+    # Easing functions
     def _ease_out_cubic(self, t):
         return 1 - (1 - t) ** 3
-    
-    def _ease_out_back(self, t):
-        c1 = 1.70158
-        c3 = c1 + 1
-        return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
-    
-    def _ease_in_out_sine(self, t):
-        return -(math.cos(math.pi * t) - 1) / 2
