@@ -100,8 +100,9 @@ class VideoAssembler:
             }
     
     def _assemble_animated(self, video_id, image_paths, voiceover_path, caption_segments, topic):
-        """Core assembly with image backgrounds + smooth animations."""
-        from moviepy import AudioFileClip, VideoClip
+        """Core assembly with image backgrounds + smooth animations + background music."""
+        from moviepy import AudioFileClip, VideoClip, CompositeAudioClip
+        from services.music_generator import generate_ambient_track
         
         # Load voiceover
         logger.info("Loading voiceover...")
@@ -110,6 +111,23 @@ class VideoAssembler:
         if voiceover.duration > target_duration:
             voiceover = voiceover.subclipped(0, target_duration)
         logger.info(f"Target duration: {target_duration:.1f}s")
+        
+        # Generate background music
+        logger.info("🎵 Generating background music...")
+        bgm_path = os.path.join(self.temp_dir, f"{video_id}_bgm.wav")
+        try:
+            generate_ambient_track(target_duration, style="lofi", output_path=bgm_path)
+            bgm = AudioFileClip(bgm_path)
+            if bgm.duration > target_duration:
+                bgm = bgm.subclipped(0, target_duration)
+            # Mix: voiceover at full volume, BGM at 15% volume
+            from moviepy.audio.fx import MultiplyVolume
+            bgm = bgm.with_effects([MultiplyVolume(factor=0.15)])
+            mixed_audio = CompositeAudioClip([voiceover, bgm])
+            logger.info("✅ Background music mixed with voiceover")
+        except Exception as e:
+            logger.warning(f"⚠️ BGM generation failed ({e}), using voiceover only")
+            mixed_audio = voiceover
         
         # Prepare scenes
         scenes = self._prepare_scenes(caption_segments, image_paths, topic, target_duration)
@@ -161,7 +179,7 @@ class VideoAssembler:
         
         logger.info(f"Creating {target_duration:.1f}s video at {self.FPS}fps...")
         video = VideoClip(make_frame, duration=target_duration).with_fps(self.FPS)
-        final = video.with_audio(voiceover)
+        final = video.with_audio(mixed_audio)
         
         output_path = os.path.join(self.temp_dir, f"{video_id}_final.mp4")
         logger.info(f"Exporting to {output_path}...")

@@ -8,6 +8,7 @@ from typing import Optional, List
 import logging
 import sys
 import os
+import uuid
 from datetime import datetime, timedelta
 import asyncio
 import traceback
@@ -161,7 +162,6 @@ async def suggest_topics():
         
         import json
         text = response.text.strip()
-        # Clean markdown if present
         if text.startswith('```'):
             text = text.split('\n', 1)[1].rsplit('```', 1)[0].strip()
         topics = json.loads(text)
@@ -169,6 +169,78 @@ async def suggest_topics():
     except Exception as e:
         logger.warning(f"Topic suggestion failed: {e}")
         return {"topics": ["Quantum Computing", "Indian Spices", "Mars Colony", "Yoga Science", "Cryptocurrency"]}
+
+
+@app.post("/api/auto-series")
+async def create_auto_series(request: dict, background_tasks: BackgroundTasks):
+    """
+    Generate an entire video series from a theme.
+    Input: {"theme": "Indian Food Origins", "count": 5, "voice": "aditya"}
+    AI generates unique topics, then batch-generates videos.
+    """
+    theme = request.get("theme", "")
+    count = min(request.get("count", 5), 10)  # Max 10
+    voice = request.get("voice", "aditya")
+    
+    if not theme:
+        raise HTTPException(status_code=400, detail="Theme is required")
+    
+    try:
+        # Use Gemini to generate unique topics for the series
+        import google.genai as genai
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=f"""Generate {count} unique, specific topics for a YouTube Shorts series about: "{theme}"
+            
+            Rules:
+            - Each topic should be a single word or short phrase (1-3 words)
+            - Topics should be different aspects/angles of the theme
+            - Make them curiosity-inducing and viral-worthy
+            - Each topic should work standalone as a YouTube Short
+            
+            Return ONLY a JSON array of {count} strings. No explanation.
+            Example: ["Topic 1", "Topic 2", "Topic 3"]"""
+        )
+        
+        import json
+        text = response.text.strip()
+        if text.startswith('```'):
+            text = text.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+        topics = json.loads(text)[:count]
+        
+    except Exception as e:
+        logger.warning(f"Auto-series topic generation failed: {e}")
+        return {"error": "Failed to generate topics", "detail": str(e)}
+    
+    # Create videos for each topic
+    created_videos = []
+    for topic_name in topics:
+        try:
+            video_id = str(uuid.uuid4())
+            video_record = {
+                "id": video_id,
+                "topic": f"{topic_name} ({theme})",
+                "status": "processing",
+                "script_hindi": None,
+                "video_url": None,
+                "error": "step:queued",
+                "created_at": datetime.utcnow().isoformat(),
+            }
+            supabase_client.client.table("videos").insert(video_record).execute()
+            
+            background_tasks.add_task(generate_video_pipeline, video_id, topic_name, voice)
+            created_videos.append({"id": video_id, "topic": topic_name})
+        except Exception as e:
+            logger.warning(f"Failed to create series video '{topic_name}': {e}")
+    
+    return {
+        "series_theme": theme,
+        "total_videos": len(created_videos),
+        "videos": created_videos,
+        "voice": voice
+    }
 
 
 # Video Generation Endpoints

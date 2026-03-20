@@ -48,6 +48,10 @@ export default function Dashboard() {
   const [mounted, setMounted] = useState(false)
   const [aiTopics, setAiTopics] = useState([])
   const [loadingAiTopics, setLoadingAiTopics] = useState(false)
+  const [seriesTheme, setSeriesTheme] = useState('')
+  const [seriesCount, setSeriesCount] = useState(5)
+  const [showSeries, setShowSeries] = useState(false)
+  const [seriesLoading, setSeriesLoading] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -142,6 +146,32 @@ export default function Dashboard() {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleGenerateSeries = async () => {
+    if (!seriesTheme.trim()) return
+    setSeriesLoading(true)
+    try {
+      const response = await fetch('/api/backend/auto-series', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          theme: seriesTheme.trim(), 
+          count: seriesCount,
+          voice: selectedVoice 
+        })
+      })
+      const data = await response.json()
+      if (response.ok && data.total_videos > 0) {
+        router.push('/gallery')
+      } else {
+        setError(data.error || 'Failed to create series')
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSeriesLoading(false)
     }
   }
 
@@ -468,6 +498,72 @@ export default function Dashboard() {
                 </div>
                 <div className="text-xs text-zinc-500 font-medium">Per Short</div>
               </div>
+            </motion.div>
+
+            {/* Auto-Series Generator */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.8 }}
+              className="mt-6"
+            >
+              <button
+                onClick={() => setShowSeries(!showSeries)}
+                className="w-full flex items-center justify-between px-6 py-4 glass-card rounded-xl hover:glow-violet transition-all"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500/20 to-pink-500/20 border border-violet-500/20 flex items-center justify-center">
+                    <Layers className="w-5 h-5 text-violet-400" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-white font-bold">Auto-Series Generator</div>
+                    <div className="text-xs text-zinc-500">Enter a theme → AI generates 5-10 unique videos automatically</div>
+                  </div>
+                </div>
+                <ChevronRight className={`w-5 h-5 text-zinc-600 transition-transform ${showSeries ? 'rotate-90' : ''}`} />
+              </button>
+
+              <AnimatePresence>
+                {showSeries && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="glass-card rounded-xl p-6 mt-3 border border-violet-500/10"
+                  >
+                    <div className="flex gap-3 mb-4">
+                      <Input
+                        placeholder='e.g., "Indian Food Origins", "Space Mysteries", "Ancient Inventions"...'
+                        value={seriesTheme}
+                        onChange={(e) => setSeriesTheme(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleGenerateSeries()}
+                        className="flex-1 h-12 bg-black/40 border-white/10 text-white placeholder:text-zinc-600 rounded-xl"
+                        disabled={seriesLoading}
+                      />
+                      <select
+                        value={seriesCount}
+                        onChange={(e) => setSeriesCount(parseInt(e.target.value))}
+                        className="h-12 px-3 bg-black/40 border border-white/10 text-white rounded-xl"
+                      >
+                        {[3, 5, 7, 10].map(n => (
+                          <option key={n} value={n}>{n} videos</option>
+                        ))}
+                      </select>
+                    </div>
+                    <Button
+                      onClick={handleGenerateSeries}
+                      disabled={seriesLoading || !seriesTheme.trim()}
+                      className="w-full h-11 bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white font-semibold rounded-xl"
+                    >
+                      {seriesLoading ? (
+                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating Series...</>
+                      ) : (
+                        <><Zap className="w-4 h-4 mr-2" /> Generate {seriesCount}-Video Series</>
+                      )}
+                    </Button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           </div>
         </div>
