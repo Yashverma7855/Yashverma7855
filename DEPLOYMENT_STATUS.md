@@ -44,9 +44,9 @@
 - [x] Google OAuth credentials configured
 
 #### ✅ Production URLs
-- [x] `NEXT_PUBLIC_BASE_URL`: https://hindi-content-studio-1.preview.emergentagent.com
-- [x] `NEXT_PUBLIC_FASTAPI_URL`: https://hindi-content-studio-1.preview.emergentagent.com
-- [x] `GOOGLE_REDIRECT_URI`: https://hindi-content-studio-1.preview.emergentagent.com/callback
+- [x] `NEXT_PUBLIC_BASE_URL`: https://cat-raccoon-ai.preview.emergentagent.com
+- [x] `NEXT_PUBLIC_FASTAPI_URL`: https://cat-raccoon-ai.preview.emergentagent.com
+- [x] `GOOGLE_REDIRECT_URI`: https://cat-raccoon-ai.preview.emergentagent.com/callback
 
 ### Critical Setup Required (User Action)
 
@@ -68,7 +68,7 @@
    - Navigate to APIs & Services > Credentials
    - Edit OAuth 2.0 Client ID: `123045176055-qncq8cfu8of90ithgggt8dn37in3qjjq`
    - Add authorized redirect URI:
-     - `https://hindi-content-studio-1.preview.emergentagent.com/callback`
+     - `https://cat-raccoon-ai.preview.emergentagent.com/callback`
    - Save changes
 
 ### Architecture

@@ -207,32 +207,43 @@ function VideoPlayerModal({ video, onClose }) {
   )
 
   useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
+    const videoEl = videoRef.current
+    if (!videoEl) return
 
     setIsLoaded(false)
     setLoadError(false)
 
-    const updateTime = () => setCurrentTime(video.currentTime)
-    const updateDuration = () => setDuration(video.duration)
+    const updateTime = () => setCurrentTime(videoEl.currentTime)
+    const updateDuration = () => setDuration(videoEl.duration)
     const onLoaded = () => setIsLoaded(true)
-    const onError = () => setLoadError(true)
-
-    video.addEventListener('timeupdate', updateTime)
-    video.addEventListener('loadedmetadata', updateDuration)
-    video.addEventListener('loadeddata', onLoaded)
-    video.addEventListener('error', onError)
-
-    // Force reload the video source
-    if (video?.video_url) {
-      video.load()
+    const onCanPlay = () => setIsLoaded(true)
+    const onError = (e) => {
+      // Only set error if the video source is actually set and it's a real error
+      const mediaError = videoEl.error
+      if (mediaError) {
+        console.warn('Video error:', mediaError.code, mediaError.message)
+        // MEDIA_ERR_SRC_NOT_SUPPORTED = 4, MEDIA_ERR_NETWORK = 2
+        if (mediaError.code === 4 || mediaError.code === 2) {
+          setLoadError(true)
+        }
+      }
     }
 
+    videoEl.addEventListener('timeupdate', updateTime)
+    videoEl.addEventListener('loadedmetadata', updateDuration)
+    videoEl.addEventListener('loadeddata', onLoaded)
+    videoEl.addEventListener('canplay', onCanPlay)
+    videoEl.addEventListener('error', onError)
+
+    // Force load the video
+    videoEl.load()
+
     return () => {
-      video.removeEventListener('timeupdate', updateTime)
-      video.removeEventListener('loadedmetadata', updateDuration)
-      video.removeEventListener('loadeddata', onLoaded)
-      video.removeEventListener('error', onError)
+      videoEl.removeEventListener('timeupdate', updateTime)
+      videoEl.removeEventListener('loadedmetadata', updateDuration)
+      videoEl.removeEventListener('loadeddata', onLoaded)
+      videoEl.removeEventListener('canplay', onCanPlay)
+      videoEl.removeEventListener('error', onError)
     }
   }, [retryCount])
 

@@ -33,11 +33,7 @@ const nextConfig = {
         source: '/callback',
         destination: 'http://localhost:8001/callback',
       },
-      // Proxy video file serving for streaming support
-      {
-        source: '/api/video-file/:path*',
-        destination: 'http://localhost:8001/api/video-file/:path*',
-      },
+      // Video file serving handled by Next.js API route at /app/api/video-file/[...path]/route.js
       // Proxy generate-video to FastAPI (bypasses Next.js fetch issues)
       {
         source: '/api/backend/generate-video',
