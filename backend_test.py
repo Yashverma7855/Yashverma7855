@@ -15,8 +15,11 @@ class BackendTester:
     def __init__(self):
         self.fastapi_base = "http://localhost:8001"
         self.nextjs_base = "http://localhost:3000"
+        # Use external URL from .env for testing
+        self.external_base = "https://cat-raccoon-ai.preview.emergentagent.com"
         self.test_results = []
         self.created_video_ids = []
+        self.created_series_ids = []
         
     def log_test(self, test_name: str, success: bool, details: str = "", response_data: Any = None):
         """Log test results"""
@@ -316,6 +319,234 @@ class BackendTester:
             self.log_test("FastAPI SEO Endpoint", False, f"Connection error: {e}")
             return False
     
+    # ═══════════════════════════════════════════════════════════════
+    #  SERIES MANAGEMENT TESTS
+    # ═══════════════════════════════════════════════════════════════
+    
+    def test_fastapi_create_series(self):
+        """Test FastAPI create series endpoint"""
+        try:
+            payload = {
+                "name": "Test Series",
+                "topic_niche": "Science Facts", 
+                "schedule": "daily",
+                "voice": "aditya"
+            }
+            response = requests.post(
+                f"{self.fastapi_base}/api/series", 
+                json=payload, 
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("id") and data.get("name") == "Test Series":
+                    series_id = data["id"]
+                    self.created_series_ids.append(series_id)
+                    self.log_test("FastAPI Create Series", True, f"Created series ID: {series_id}")
+                    return True, series_id
+                else:
+                    self.log_test("FastAPI Create Series", False, f"Unexpected response: {data}")
+                    return False, None
+            else:
+                self.log_test("FastAPI Create Series", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Create Series", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_list_series(self):
+        """Test FastAPI list series endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/series", timeout=10)
+            
+            if response.status_code == 200:
+                series_list = response.json()
+                if isinstance(series_list, list):
+                    self.log_test("FastAPI List Series", True, f"Found {len(series_list)} series")
+                    return True, series_list
+                else:
+                    self.log_test("FastAPI List Series", False, f"Expected list, got: {type(series_list)}")
+                    return False, None
+            else:
+                self.log_test("FastAPI List Series", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI List Series", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_get_series_stats(self):
+        """Test FastAPI series stats endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/series/stats", timeout=10)
+            
+            if response.status_code == 200:
+                stats = response.json()
+                if "total_series" in stats and "active_series" in stats:
+                    self.log_test("FastAPI Series Stats", True, f"Stats: {stats}")
+                    return True, stats
+                else:
+                    self.log_test("FastAPI Series Stats", False, f"Missing stats fields: {stats}")
+                    return False, None
+            else:
+                self.log_test("FastAPI Series Stats", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Series Stats", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_get_series(self, series_id: str):
+        """Test FastAPI get single series endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/series/{series_id}", timeout=10)
+            
+            if response.status_code == 200:
+                series = response.json()
+                if series.get("id") == series_id:
+                    self.log_test("FastAPI Get Series", True, f"Retrieved series: {series.get('name', 'Unknown')}")
+                    return True, series
+                else:
+                    self.log_test("FastAPI Get Series", False, f"ID mismatch: expected {series_id}, got {series.get('id')}")
+                    return False, None
+            elif response.status_code == 404:
+                self.log_test("FastAPI Get Series (404)", True, "Correctly returned 404 for nonexistent series")
+                return True, None
+            else:
+                self.log_test("FastAPI Get Series", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Get Series", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_update_series(self, series_id: str):
+        """Test FastAPI update series endpoint"""
+        try:
+            payload = {"status": "paused"}
+            response = requests.patch(
+                f"{self.fastapi_base}/api/series/{series_id}", 
+                json=payload, 
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                series = response.json()
+                if series.get("status") == "paused":
+                    self.log_test("FastAPI Update Series", True, f"Updated series status to paused")
+                    return True, series
+                else:
+                    self.log_test("FastAPI Update Series", False, f"Status not updated: {series}")
+                    return False, None
+            elif response.status_code == 404:
+                self.log_test("FastAPI Update Series (404)", True, "Correctly returned 404 for nonexistent series")
+                return True, None
+            else:
+                self.log_test("FastAPI Update Series", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Update Series", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_generate_series_video(self, series_id: str):
+        """Test FastAPI series video generation endpoint"""
+        try:
+            response = requests.post(
+                f"{self.fastapi_base}/api/series/{series_id}/generate", 
+                timeout=15
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "processing" and data.get("id"):
+                    video_id = data["id"]
+                    self.created_video_ids.append(video_id)
+                    self.log_test("FastAPI Series Video Generation", True, f"Generated video ID: {video_id} for series: {series_id}")
+                    return True, video_id
+                else:
+                    self.log_test("FastAPI Series Video Generation", False, f"Unexpected response: {data}")
+                    return False, None
+            elif response.status_code == 404:
+                self.log_test("FastAPI Series Video Generation (404)", True, "Correctly returned 404 for nonexistent series")
+                return True, None
+            else:
+                self.log_test("FastAPI Series Video Generation", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Series Video Generation", False, f"Connection error: {e}")
+            return False, None
+    
+    def test_fastapi_delete_series(self, series_id: str):
+        """Test FastAPI delete series endpoint"""
+        try:
+            response = requests.delete(f"{self.fastapi_base}/api/series/{series_id}", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("message") and "deleted" in data["message"].lower():
+                    self.log_test("FastAPI Delete Series", True, f"Deleted series: {series_id}")
+                    return True
+                else:
+                    self.log_test("FastAPI Delete Series", False, f"Unexpected response: {data}")
+                    return False
+            elif response.status_code == 404:
+                self.log_test("FastAPI Delete Series (404)", True, "Correctly returned 404 for nonexistent series")
+                return True
+            else:
+                self.log_test("FastAPI Delete Series", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Delete Series", False, f"Connection error: {e}")
+            return False
+    
+    def test_nextjs_proxy_series(self):
+        """Test Next.js proxy routes for series endpoints"""
+        try:
+            # Test GET /api/backend/series
+            response = requests.get(f"{self.external_base}/api/backend/series", timeout=10)
+            
+            if response.status_code == 200:
+                series_list = response.json()
+                if isinstance(series_list, list):
+                    self.log_test("Next.js Proxy Series List", True, f"Proxied {len(series_list)} series")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Series List", False, f"Expected list, got: {type(series_list)}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Series List", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Series List", False, f"Connection error: {e}")
+            return False
+    
+    def test_nextjs_proxy_series_stats(self):
+        """Test Next.js proxy route for series stats"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/series/stats", timeout=10)
+            
+            if response.status_code == 200:
+                stats = response.json()
+                if "total_series" in stats:
+                    self.log_test("Next.js Proxy Series Stats", True, f"Proxied stats: {stats}")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Series Stats", False, f"Missing stats fields: {stats}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Series Stats", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Series Stats", False, f"Connection error: {e}")
+            return False
+    
     def run_all_tests(self):
         """Run all backend tests"""
         print("🧪 Starting Comprehensive Backend API Testing")
@@ -354,15 +585,54 @@ class BackendTester:
         # 7. Range requests
         self.test_fastapi_video_file_range_request()
         
+        # ═══════════════════════════════════════════════════════════════
+        #  SERIES MANAGEMENT TESTS
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("📊 Testing Series Management Endpoints")
+        print("-" * 40)
+        
+        # 8. Create series
+        series_ok, new_series_id = self.test_fastapi_create_series()
+        
+        # 9. List series
+        self.test_fastapi_list_series()
+        
+        # 10. Get series stats
+        self.test_fastapi_get_series_stats()
+        
+        # 11. Get single series (if we created one)
+        if new_series_id:
+            self.test_fastapi_get_series(new_series_id)
+            
+            # 12. Update series
+            self.test_fastapi_update_series(new_series_id)
+            
+            # 13. Generate video for series
+            self.test_fastapi_generate_series_video(new_series_id)
+        
+        # Test with nonexistent series ID
+        self.test_fastapi_get_series("nonexistent-series-id")
+        self.test_fastapi_update_series("nonexistent-series-id")
+        self.test_fastapi_generate_series_video("nonexistent-series-id")
+        
         # Test Next.js endpoints
         print("🌐 Testing Next.js Video Streaming (http://localhost:3000)")
         print("-" * 40)
         
-        # 8. Next.js video streaming
+        # 14. Next.js video streaming
         self.test_nextjs_video_streaming()
         
-        # 9. Next.js range requests
+        # 15. Next.js range requests
         self.test_nextjs_video_range_request()
+        
+        # Test Next.js proxy routes for series
+        print("🔄 Testing Next.js Proxy Routes for Series")
+        print("-" * 40)
+        
+        # 16. Next.js proxy series endpoints
+        self.test_nextjs_proxy_series()
+        self.test_nextjs_proxy_series_stats()
         
         # Clean up created videos
         print("🧹 Cleaning up test videos")
@@ -373,6 +643,16 @@ class BackendTester:
         
         # Test delete with nonexistent ID
         self.test_fastapi_delete_video("nonexistent-video-id")
+        
+        # Clean up created series
+        print("🧹 Cleaning up test series")
+        print("-" * 40)
+        
+        for series_id in self.created_series_ids:
+            self.test_fastapi_delete_series(series_id)
+        
+        # Test delete with nonexistent series ID
+        self.test_fastapi_delete_series("nonexistent-series-id")
         
         # Summary
         print("📊 Test Summary")

@@ -1,0 +1,17 @@
+{
+  "add63727-44eb-4363-a3f9-fb88aed26fe8": {
+    "id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "name": "Space Explorer",
+    "topic_niche": "Space and Astronomy Facts",
+    "schedule": "daily",
+    "voice": "aditya",
+    "custom_prompt": "",
+    "video_style": "faceless",
+    "status": "active",
+    "total_videos": 0,
+    "videos_generated": [],
+    "next_generation_at": "2026-03-24T05:50:16.922695",
+    "created_at": "2026-03-24T05:50:16.922702",
+    "updated_at": "2026-03-24T05:50:16.922703"
+  }
+}

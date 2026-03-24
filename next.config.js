@@ -56,6 +56,28 @@ const nextConfig = {
         source: '/api/backend/videos/:id',
         destination: 'http://localhost:8001/api/videos/:id',
       },
+      // Series management
+      {
+        source: '/api/backend/series',
+        destination: 'http://localhost:8001/api/series',
+      },
+      {
+        source: '/api/backend/series/stats',
+        destination: 'http://localhost:8001/api/series/stats',
+      },
+      {
+        source: '/api/backend/series/:id/generate',
+        destination: 'http://localhost:8001/api/series/:id/generate',
+      },
+      {
+        source: '/api/backend/series/:id',
+        destination: 'http://localhost:8001/api/series/:id',
+      },
+      // Topic suggestions
+      {
+        source: '/api/backend/suggest-topics',
+        destination: 'http://localhost:8001/api/suggest-topics',
+      },
     ];
   },
   async headers() {

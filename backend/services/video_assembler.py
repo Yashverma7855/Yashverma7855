@@ -1,3 +1,11 @@
+"""
+Faceless Video Assembler — AutoShorts-style professional video engine.
+Creates YouTube Shorts with:
+- Full-screen stock images with Ken Burns zoom/pan
+- Professional animated captions (word-by-word highlight)
+- Smooth crossfade transitions between scenes
+- Background music + voiceover mix
+"""
 import os
 import logging
 import asyncio
@@ -5,46 +13,31 @@ import random
 import math
 import numpy as np
 from typing import Dict, List, Any
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 logger = logging.getLogger(__name__)
 
-# Anime-style color palettes per scene
-SCENE_PALETTES = [
-    # HOOK — warm sunset orange/pink
-    {"bg_top": (30, 10, 50), "bg_mid": (120, 30, 80), "bg_bot": (200, 80, 60),
-     "accent": (255, 220, 100), "glow": (255, 150, 80)},
-    # WHY — deep blue/purple
-    {"bg_top": (10, 5, 40), "bg_mid": (40, 20, 120), "bg_bot": (80, 50, 180),
-     "accent": (180, 150, 255), "glow": (140, 100, 255)},
-    # WHERE — forest green/teal
-    {"bg_top": (5, 20, 15), "bg_mid": (15, 80, 55), "bg_bot": (30, 150, 100),
-     "accent": (100, 255, 180), "glow": (60, 220, 140)},
-    # WHEN — golden amber
-    {"bg_top": (35, 25, 5), "bg_mid": (140, 100, 20), "bg_bot": (220, 180, 50),
-     "accent": (255, 240, 120), "glow": (255, 200, 60)},
-    # HOW — cool blue/cyan
-    {"bg_top": (5, 12, 40), "bg_mid": (15, 60, 140), "bg_bot": (30, 130, 220),
-     "accent": (100, 220, 255), "glow": (60, 180, 255)},
-    # PAYOFF — electric pink/magenta
-    {"bg_top": (30, 5, 35), "bg_mid": (130, 25, 120), "bg_bot": (200, 50, 180),
-     "accent": (255, 150, 255), "glow": (255, 100, 200)},
-]
-
 
 class VideoAssembler:
-    """Anime-style Video Assembler — Cat & Raccoon conversation format."""
+    """Professional faceless video assembler — AutoShorts-style."""
 
     WIDTH = 1080
     HEIGHT = 1920
-    FPS = 20
+    FPS = 24
+
+    # Ken Burns movement types
+    KB_ZOOM_IN = "zoom_in"
+    KB_ZOOM_OUT = "zoom_out"
+    KB_PAN_LEFT = "pan_left"
+    KB_PAN_RIGHT = "pan_right"
+    KB_PAN_UP = "pan_up"
 
     def __init__(self):
         self.temp_dir = "/app/backend/temp"
         os.makedirs(self.temp_dir, exist_ok=True)
         self.font_bold = self._find_font("Bold")
         self.font_regular = self._find_font("")
-        logger.info("✅ VideoAssembler initialized (Anime Engine v2 🎌)")
+        logger.info("✅ VideoAssembler initialized (Faceless Pro Engine)")
 
     def _find_font(self, style):
         import glob
@@ -59,9 +52,11 @@ class VideoAssembler:
 
     async def assemble_video(self, video_id, video_clips, voiceover_path, caption_segments, topic):
         try:
-            logger.info(f"🎬 Assembling anime video for '{topic}'...")
+            logger.info(f"🎬 Assembling faceless video for '{topic}'...")
             result = await asyncio.wait_for(
-                asyncio.to_thread(self._assemble, video_id, voiceover_path, caption_segments, topic),
+                asyncio.to_thread(
+                    self._assemble, video_id, video_clips, voiceover_path, caption_segments, topic
+                ),
                 timeout=480
             )
             return result
@@ -73,14 +68,15 @@ class VideoAssembler:
             logger.error(traceback.format_exc())
             return {"success": False, "error": str(e)}
 
-    def _assemble(self, video_id, voiceover_path, caption_segments, topic):
+    # ───────────────────────────────────────────────────────────────
+    #  MAIN ASSEMBLY
+    # ───────────────────────────────────────────────────────────────
+
+    def _assemble(self, video_id, video_clips, voiceover_path, caption_segments, topic):
         from moviepy import AudioFileClip, VideoClip, CompositeAudioClip
         from services.music_generator import generate_ambient_track
-        from services.character_renderer import (
-            draw_cat, draw_raccoon, draw_speech_bubble,
-            draw_speed_lines, draw_sparkle, draw_emotion_effect
-        )
 
+        # Load voiceover
         voiceover = AudioFileClip(voiceover_path)
         target_dur = min(voiceover.duration, 62.0)
         if voiceover.duration > target_dur:
@@ -94,70 +90,43 @@ class VideoAssembler:
             if bgm.duration > target_dur:
                 bgm = bgm.subclipped(0, target_dur)
             from moviepy.audio.fx import MultiplyVolume
-            bgm = bgm.with_effects([MultiplyVolume(factor=0.15)])
+            bgm = bgm.with_effects([MultiplyVolume(factor=0.12)])
             mixed_audio = CompositeAudioClip([voiceover, bgm])
         except Exception as e:
             logger.warning(f"⚠️ BGM mixing failed: {e}, using voiceover only")
             mixed_audio = voiceover
 
-        # Prepare dialogue scenes
-        scenes = self._prepare_dialogue(caption_segments, topic, target_dur)
-        logger.info(f"🎌 Prepared {len(scenes)} anime dialogue scenes")
-        for i, sc in enumerate(scenes):
-            logger.info(f"  Scene {i+1}: {sc['speaker']} [{sc['emotion']}] — '{sc['text'][:50]}...'")
+        # ── Load and prepare images ──
+        images = self._load_images(video_clips)
+        if not images:
+            logger.warning("No images available, using gradient fallback")
+            images = [self._create_gradient(i) for i in range(6)]
+
+        # ── Prepare scenes ──
+        scenes = self._prepare_scenes(caption_segments, images, target_dur)
+        logger.info(f"📋 Prepared {len(scenes)} scenes ({target_dur:.1f}s total)")
+
+        # Assign Ken Burns movement to each scene
+        kb_types = [self.KB_ZOOM_IN, self.KB_ZOOM_OUT, self.KB_PAN_LEFT,
+                     self.KB_PAN_RIGHT, self.KB_PAN_UP]
+        random.seed(hash(topic) % 10000)
+        for sc in scenes:
+            sc['kb_type'] = random.choice(kb_types)
 
         # Load fonts
         try:
-            bubble_font = ImageFont.truetype(self.font_bold, 28)
+            caption_font = ImageFont.truetype(self.font_bold, 52)
+            highlight_font = ImageFont.truetype(self.font_bold, 56)
+            small_font = ImageFont.truetype(self.font_bold, 28)
         except Exception:
-            bubble_font = ImageFont.load_default()
-        try:
-            topic_font = ImageFont.truetype(self.font_bold, 28)
-            label_font = ImageFont.truetype(self.font_bold, 22)
-            name_font = ImageFont.truetype(self.font_bold, 20)
-        except Exception:
-            topic_font = label_font = name_font = ImageFont.load_default()
+            caption_font = highlight_font = small_font = ImageFont.load_default()
 
-        # Pre-render backgrounds (expensive, do once per scene)
-        bgs = [self._create_anime_bg(i) for i in range(len(scenes))]
-
-        # Pre-generate sparkle positions per scene
-        sparkle_cache = []
-        for si in range(len(scenes)):
-            random.seed(si * 77 + 13)
-            sparkles = []
-            for _ in range(25):
-                sparkles.append({
-                    'x': random.randint(30, self.WIDTH - 30),
-                    'y': random.randint(30, self.HEIGHT - 30),
-                    'speed': random.uniform(0.5, 2.5),
-                    'phase': random.uniform(0, math.pi * 2),
-                    'size': random.randint(4, 12),
-                })
-            sparkle_cache.append(sparkles)
-
-        # Floating particle cache
-        particle_cache = []
-        for si in range(len(scenes)):
-            random.seed(si * 33 + 5)
-            particles = []
-            for _ in range(15):
-                particles.append({
-                    'x': random.randint(20, self.WIDTH - 20),
-                    'base_y': random.randint(100, self.HEIGHT - 400),
-                    'speed_x': random.uniform(0.2, 0.8),
-                    'speed_y': random.uniform(0.3, 1.2),
-                    'phase': random.uniform(0, math.pi * 2),
-                    'size': random.randint(3, 8),
-                    'alpha': random.randint(20, 60),
-                })
-            particle_cache.append(particles)
-
-        framework_labels = ["🔥 HOOK", "❓ WHY", "📍 WHERE", "⏰ WHEN", "⚙️ HOW", "💥 PAYOFF"]
+        CROSSFADE_DUR = 0.4  # seconds
 
         def make_frame(t):
             # Find current scene
-            si, elapsed = 0, 0.0
+            si = 0
+            elapsed = 0.0
             for i, sc in enumerate(scenes):
                 if t < elapsed + sc['dur']:
                     si = i
@@ -168,179 +137,45 @@ class VideoAssembler:
 
             sc = scenes[si]
             scene_start = sum(s['dur'] for s in scenes[:si])
-            lt = t - scene_start  # Local time within scene
+            lt = t - scene_start
             prog = lt / sc['dur'] if sc['dur'] > 0 else 0
 
-            palette = sc['palette']
-            speaker = sc['speaker']
+            # ── Ken Burns on current scene image ──
+            frame = self._apply_ken_burns(sc['image'], prog, sc['kb_type'])
 
-            frame = bgs[si].copy()
+            # ── Crossfade transition ──
+            if lt < CROSSFADE_DUR and si > 0:
+                # Blend with previous scene's last frame
+                prev_sc = scenes[si - 1]
+                prev_frame = self._apply_ken_burns(prev_sc['image'], 1.0, prev_sc['kb_type'])
+                alpha = lt / CROSSFADE_DUR
+                frame = (frame.astype(np.float32) * alpha +
+                         prev_frame.astype(np.float32) * (1 - alpha)).astype(np.uint8)
+
+            # ── Dark gradient overlay at bottom for caption readability ──
+            gradient_h = 500
+            for y in range(self.HEIGHT - gradient_h, self.HEIGHT):
+                r = (y - (self.HEIGHT - gradient_h)) / gradient_h
+                alpha = r * r * 0.75  # Quadratic curve for smooth gradient
+                frame[y, :] = (frame[y, :].astype(np.float32) * (1 - alpha)).astype(np.uint8)
+
+            # ── Render caption overlay ──
             img = Image.fromarray(frame)
             draw = ImageDraw.Draw(img, 'RGBA')
 
-            # ══ ANIME BACKGROUND EFFECTS ══
+            # Animated caption with word-by-word highlight
+            self._draw_animated_caption(
+                draw, sc['text'], lt, sc['dur'],
+                caption_font, highlight_font, prog
+            )
 
-            # Radial light rays from top center (subtle)
-            self._draw_light_rays(draw, t, palette)
-
-            # Floating particles (bokeh-like)
-            for p in particle_cache[si]:
-                px = p['x'] + int(math.sin(t * p['speed_x'] + p['phase']) * 30)
-                py = p['base_y'] + int(math.sin(t * p['speed_y'] + p['phase'] * 1.3) * 20)
-                ps = p['size']
-                a = p['alpha'] + int(15 * math.sin(t * 1.5 + p['phase']))
-                draw.ellipse([px - ps, py - ps, px + ps, py + ps],
-                             fill=(*palette['accent'][:3], a))
-
-            # Sparkles (anime-style star flickers)
-            for sp in sparkle_cache[si]:
-                flicker = math.sin(t * sp['speed'] + sp['phase'])
-                if flicker > 0.4:
-                    from services.character_renderer import draw_sparkle
-                    intensity = int(100 + 100 * flicker)
-                    draw_sparkle(draw, sp['x'], sp['y'], sp['size'],
-                                 color=(*palette['accent'][:3], min(200, intensity)))
-
-            # ══ GROUND / STAGE ══
-            ground_y = self.HEIGHT - 400
-            self._draw_anime_stage(draw, ground_y, palette, t)
-
-            # ══ CHARACTER POSITIONS ══
-            cat_x = 300
-            raccoon_x = self.WIDTH - 300
-            char_y = ground_y - 30
-
-            # Idle breathing animation
-            breathe = int(math.sin(t * 2.5) * 3)
-
-            # Active character bounces more
-            if speaker == "cat":
-                cat_bounce = int(math.sin(lt * 5) * 8) + breathe
-                raccoon_bounce = breathe
-            else:
-                cat_bounce = breathe
-                raccoon_bounce = int(math.sin(lt * 5) * 8) + breathe
-
-            # Talk cycle
-            talk_cycle = math.sin(lt * 9) > 0
-            cat_talking = speaker == "cat" and talk_cycle and 0.05 < prog < 0.92
-            raccoon_talking = speaker == "raccoon" and talk_cycle and 0.05 < prog < 0.92
-
-            # Blink cycle (every ~3.5 seconds, quick blink)
-            blink = (lt % 3.5) < 0.1
-
-            char_scale = 1.3
-
-            # ── Speed lines behind speaking character ──
-            if 0.02 < prog < 0.15:
-                # Dramatic entry effect
-                sp_x = cat_x if speaker == "cat" else raccoon_x
-                sp_y = char_y - int(30 * char_scale)
-                line_alpha = int(60 * (1 - (prog - 0.02) / 0.13))
-                draw_speed_lines(draw, sp_x, sp_y, int(200 * char_scale), count=16,
-                                 color=(*palette['glow'][:3], line_alpha), width=2)
-
-            # Draw non-speaker first (behind)
-            if speaker == "cat":
-                # Raccoon in back (slightly faded/smaller for depth)
-                draw_raccoon(draw, raccoon_x, char_y + raccoon_bounce + 10,
-                             scale=char_scale * 0.95, talking=raccoon_talking,
-                             blink=blink, emotion="normal")
-                # Cat in front (active)
-                draw_cat(draw, cat_x, char_y + cat_bounce,
-                         scale=char_scale, talking=cat_talking,
-                         blink=blink, emotion=sc['emotion'])
-                # Emotion effect for cat
-                if sc['emotion'] != "normal":
-                    draw_emotion_effect(draw, cat_x, char_y + cat_bounce,
-                                        sc['emotion'], scale=char_scale, t=lt)
-            else:
-                # Cat in back
-                draw_cat(draw, cat_x, char_y + cat_bounce + 10,
-                         scale=char_scale * 0.95, talking=cat_talking,
-                         blink=blink, emotion="normal")
-                # Raccoon in front (active)
-                draw_raccoon(draw, raccoon_x, char_y + raccoon_bounce,
-                             scale=char_scale, talking=raccoon_talking,
-                             blink=blink, emotion=sc['emotion'])
-                if sc['emotion'] != "normal":
-                    draw_emotion_effect(draw, raccoon_x, char_y + raccoon_bounce,
-                                        sc['emotion'], scale=char_scale, t=lt)
-
-            # ══ SPEECH BUBBLE ══
-            # Fade in/out animation
-            if prog < 0.08:
-                bubble_alpha = min(1.0, prog / 0.08)
-            elif prog > 0.90:
-                bubble_alpha = max(0.0, (1.0 - prog) / 0.10)
-            else:
-                bubble_alpha = 1.0
-
-            if bubble_alpha > 0.05:
-                text = sc['text']
-                # Word-by-word reveal (typewriter effect)
-                words = text.split()
-                reveal_speed = 2.5  # Full text revealed by 40% of scene
-                word_count = max(1, int(len(words) * min(1.0, prog * reveal_speed)))
-                shown_text = ' '.join(words[:word_count])
-
-                if shown_text:
-                    if speaker == "cat":
-                        bx = cat_x + 60
-                        by = char_y - int(180 * char_scale)
-                        tail = "left"
-                    else:
-                        bx = raccoon_x - 60
-                        by = char_y - int(180 * char_scale)
-                        tail = "right"
-
-                    a = int(bubble_alpha * 240)
-                    draw_speech_bubble(draw, bx, by, shown_text, bubble_font,
-                                       width=420, tail_side=tail,
-                                       color=(255, 255, 255, a))
-
-            # ══ CHARACTER NAME BADGES ══
-            try:
-                # Cat badge
-                self._draw_name_badge(draw, cat_x, ground_y + 25,
-                                       "🐱 Cat", name_font,
-                                       bg_color=(255, 185, 90, 200),
-                                       text_color=(60, 30, 0, 255),
-                                       active=(speaker == "cat"))
-                # Raccoon badge
-                self._draw_name_badge(draw, raccoon_x, ground_y + 25,
-                                       "🦝 Raccoon", name_font,
-                                       bg_color=(160, 155, 150, 200),
-                                       text_color=(30, 30, 40, 255),
-                                       active=(speaker == "raccoon"))
-            except Exception:
-                pass
-
-            # ══ TOP BAR — Framework label + topic ══
-            try:
-                label = framework_labels[si % len(framework_labels)]
-                self._draw_top_label(draw, label, topic, topic_font, label_font, palette)
-            except Exception:
-                pass
-
-            # ══ SCENE TRANSITION EFFECT ══
-            if prog < 0.04:
-                # Quick wipe-in from black
-                fade = int(255 * (1 - prog / 0.04))
-                draw.rectangle([0, 0, self.WIDTH, self.HEIGHT], fill=(0, 0, 0, fade))
-
-            result = np.array(img.convert('RGB'))
-
-            # Progress bar at very top (thin, neon)
+            # ── Thin progress bar at top ──
             bar_w = int(self.WIDTH * (t / target_dur))
-            glow_color = palette['glow'][:3]
-            if bar_w > 0:
-                result[0:3, :bar_w] = glow_color
-                result[3:5, :bar_w] = [min(255, c + 50) for c in glow_color]
+            draw.rectangle([0, 0, bar_w, 4], fill=(255, 200, 50, 200))
 
-            return result
+            return np.array(img.convert('RGB'))
 
-        logger.info(f"🎌 Rendering {target_dur:.1f}s anime video at {self.FPS}fps...")
+        logger.info(f"🎬 Rendering {target_dur:.1f}s faceless video at {self.FPS}fps...")
         video = VideoClip(make_frame, duration=target_dur).with_fps(self.FPS)
         final = video.with_audio(mixed_audio)
 
@@ -349,204 +184,289 @@ class VideoAssembler:
             out, fps=self.FPS, codec='libx264', audio_codec='aac',
             preset='ultrafast', threads=2, logger=None,
             ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart',
-                           '-profile:v', 'baseline', '-crf', '26']
+                           '-profile:v', 'baseline', '-crf', '23']
         )
 
         sz = os.path.getsize(out)
-        logger.info(f"✅ Anime video complete: {out} ({sz / 1024 / 1024:.1f}MB)")
+        logger.info(f"✅ Faceless video: {out} ({sz / 1024 / 1024:.1f}MB)")
         return {"success": True, "file_path": out, "file_size": sz, "duration": target_dur}
 
-    # ─── Scene preparation ────────────────────────────────────────
+    # ───────────────────────────────────────────────────────────────
+    #  IMAGE LOADING & PROCESSING
+    # ───────────────────────────────────────────────────────────────
 
-    def _prepare_dialogue(self, captions, topic, total_dur):
-        """Convert caption segments into Cat-Raccoon dialogue turns."""
+    def _load_images(self, video_clips):
+        """Load and prepare images for full-screen display (1080x1920)."""
+        images = []
+        for clip in video_clips:
+            path = clip.get("path", clip) if isinstance(clip, dict) else clip
+            try:
+                img = Image.open(path).convert('RGB')
+                img = self._resize_cover(img, self.WIDTH, self.HEIGHT)
+                # Slightly oversized for Ken Burns headroom (115%)
+                kb_w = int(self.WIDTH * 1.15)
+                kb_h = int(self.HEIGHT * 1.15)
+                img_kb = self._resize_cover(Image.open(path).convert('RGB'), kb_w, kb_h)
+                images.append(np.array(img_kb))
+            except Exception as e:
+                logger.warning(f"⚠️ Failed to load image {path}: {e}")
+                images.append(self._create_gradient(len(images)))
+        return images
+
+    def _resize_cover(self, img, target_w, target_h):
+        """Resize image to cover target dimensions (crop excess)."""
+        src_w, src_h = img.size
+        scale = max(target_w / src_w, target_h / src_h)
+        new_w = int(src_w * scale)
+        new_h = int(src_h * scale)
+        img = img.resize((new_w, new_h), Image.LANCZOS)
+        # Center crop
+        left = (new_w - target_w) // 2
+        top = (new_h - target_h) // 2
+        return img.crop((left, top, left + target_w, top + target_h))
+
+    def _create_gradient(self, index):
+        """Fallback gradient image."""
+        palettes = [
+            [(15, 10, 40), (60, 30, 100)],
+            [(10, 25, 45), (25, 80, 130)],
+            [(35, 15, 10), (120, 60, 25)],
+            [(8, 35, 25), (25, 100, 70)],
+            [(40, 8, 28), (130, 30, 70)],
+            [(12, 12, 30), (50, 50, 120)],
+        ]
+        kb_w = int(self.WIDTH * 1.15)
+        kb_h = int(self.HEIGHT * 1.15)
+        c1, c2 = palettes[index % len(palettes)]
+        arr = np.zeros((kb_h, kb_w, 3), dtype=np.uint8)
+        for y in range(kb_h):
+            r = y / kb_h
+            arr[y, :] = [int(c1[i] + (c2[i] - c1[i]) * r) for i in range(3)]
+        return arr
+
+    # ───────────────────────────────────────────────────────────────
+    #  KEN BURNS EFFECT
+    # ───────────────────────────────────────────────────────────────
+
+    def _apply_ken_burns(self, img_arr, progress, kb_type):
+        """Apply Ken Burns zoom/pan effect to an oversized image.
+        
+        img_arr: numpy array of oversized image (125% of target)
+        progress: 0.0 to 1.0 (how far through the scene)
+        kb_type: movement type
+        Returns: cropped numpy array at target resolution
+        """
+        h, w = img_arr.shape[:2]
+        tw, th = self.WIDTH, self.HEIGHT
+
+        # Easing function (ease-in-out)
+        p = progress
+        ep = p * p * (3 - 2 * p)  # Smoothstep
+
+        # Excess pixels available for movement
+        ex_w = w - tw
+        ex_h = h - th
+
+        if kb_type == self.KB_ZOOM_IN:
+            # Start wide, end zoomed in (center)
+            scale = 1.0 - ep * 0.2  # 1.0 → 0.8 (progressively smaller crop = zoom in)
+            cw = int(tw / scale) if scale > 0 else tw
+            ch = int(th / scale) if scale > 0 else th
+            cw = min(cw, w)
+            ch = min(ch, h)
+            x = (w - cw) // 2
+            y = (h - ch) // 2
+
+        elif kb_type == self.KB_ZOOM_OUT:
+            # Start zoomed in, end wide
+            scale = 0.8 + ep * 0.2
+            cw = int(tw / scale) if scale > 0 else tw
+            ch = int(th / scale) if scale > 0 else th
+            cw = min(cw, w)
+            ch = min(ch, h)
+            x = (w - cw) // 2
+            y = (h - ch) // 2
+
+        elif kb_type == self.KB_PAN_LEFT:
+            # Pan from right to left
+            cw, ch = tw, th
+            x = int(ex_w * (1 - ep))
+            y = ex_h // 2
+
+        elif kb_type == self.KB_PAN_RIGHT:
+            # Pan from left to right
+            cw, ch = tw, th
+            x = int(ex_w * ep)
+            y = ex_h // 2
+
+        elif kb_type == self.KB_PAN_UP:
+            # Pan from bottom to top
+            cw, ch = tw, th
+            x = ex_w // 2
+            y = int(ex_h * (1 - ep))
+
+        else:
+            cw, ch = tw, th
+            x = ex_w // 2
+            y = ex_h // 2
+
+        # Clamp
+        x = max(0, min(x, w - cw))
+        y = max(0, min(y, h - ch))
+
+        cropped = img_arr[y:y + ch, x:x + cw]
+
+        # Resize to target if needed
+        if cropped.shape[1] != tw or cropped.shape[0] != th:
+            from PIL import Image
+            pil_img = Image.fromarray(cropped)
+            pil_img = pil_img.resize((tw, th), Image.LANCZOS)
+            return np.array(pil_img)
+
+        return cropped
+
+    # ───────────────────────────────────────────────────────────────
+    #  ANIMATED CAPTIONS
+    # ───────────────────────────────────────────────────────────────
+
+    def _draw_animated_caption(self, draw, text, local_time, scene_dur,
+                                caption_font, highlight_font, progress):
+        """Draw professional animated captions with word-by-word highlight."""
+        if not text or not text.strip():
+            return
+
+        words = text.split()
+        if not words:
+            return
+
+        # Calculate which words are visible and which is highlighted
+        # Words reveal progressively, with current word highlighted
+        total_words = len(words)
+        words_per_second = max(2.0, total_words / (scene_dur * 0.85))
+
+        # Current word index (based on time)
+        current_word_idx = int(local_time * words_per_second)
+        current_word_idx = min(current_word_idx, total_words - 1)
+
+        # Show a window of 3-5 words around the current word
+        WINDOW_SIZE = 4
+        window_start = max(0, current_word_idx - 1)
+        window_end = min(total_words, window_start + WINDOW_SIZE)
+
+        # Adjust window start if at the end
+        if window_end == total_words:
+            window_start = max(0, window_end - WINDOW_SIZE)
+
+        visible_words = words[window_start:window_end]
+        highlight_idx_in_window = current_word_idx - window_start
+
+        if not visible_words:
+            return
+
+        # Caption position (bottom third)
+        caption_y = self.HEIGHT - 320
+
+        # Measure total text width to center it
+        line_parts = []
+        total_width = 0
+        for i, word in enumerate(visible_words):
+            is_highlight = (i == highlight_idx_in_window)
+            font = highlight_font if is_highlight else caption_font
+            try:
+                bb = draw.textbbox((0, 0), word, font=font)
+                w = bb[2] - bb[0]
+            except Exception:
+                w = len(word) * 30
+            line_parts.append({'word': word, 'width': w, 'highlight': is_highlight, 'font': font})
+            total_width += w + 18  # 18px spacing
+
+        total_width -= 18  # Remove last space
+        start_x = (self.WIDTH - total_width) // 2
+        x = start_x
+
+        # Draw background pill behind text
+        pill_padding = 20
+        pill_h = 75
+        draw.rounded_rectangle(
+            [start_x - pill_padding, caption_y - 8,
+             start_x + total_width + pill_padding, caption_y + pill_h],
+            radius=16, fill=(0, 0, 0, 140)
+        )
+
+        # Draw each word
+        for part in line_parts:
+            word = part['word']
+            font = part['font']
+
+            if part['highlight']:
+                # Highlighted word — bright yellow with glow
+                # Glow effect
+                for dx, dy in [(-2, -2), (2, -2), (-2, 2), (2, 2), (0, -2), (0, 2), (-2, 0), (2, 0)]:
+                    draw.text((x + dx, caption_y + dy + 10), word, font=font,
+                              fill=(255, 200, 0, 80))
+                # Main text
+                draw.text((x, caption_y + 10), word, font=font,
+                          fill=(255, 220, 50, 255))
+            else:
+                # Normal word — white with shadow
+                draw.text((x + 2, caption_y + 12), word, font=caption_font,
+                          fill=(0, 0, 0, 120))
+                draw.text((x, caption_y + 10), word, font=caption_font,
+                          fill=(255, 255, 255, 240))
+
+            x += part['width'] + 18
+
+        # Also show a second line with the next group of words (preview)
+        next_start = window_end
+        next_end = min(total_words, next_start + WINDOW_SIZE)
+        if next_start < total_words:
+            preview_words = words[next_start:next_end]
+            preview_text = ' '.join(preview_words)
+            try:
+                pbb = draw.textbbox((0, 0), preview_text, font=caption_font)
+                pw = pbb[2] - pbb[0]
+            except Exception:
+                pw = len(preview_text) * 26
+
+            px = (self.WIDTH - pw) // 2
+            py = caption_y + pill_h + 12
+
+            # Subtle preview
+            draw.text((px + 1, py + 1), preview_text, font=caption_font,
+                      fill=(0, 0, 0, 60))
+            draw.text((px, py), preview_text, font=caption_font,
+                      fill=(255, 255, 255, 100))
+
+    # ───────────────────────────────────────────────────────────────
+    #  SCENE PREPARATION
+    # ───────────────────────────────────────────────────────────────
+
+    def _prepare_scenes(self, captions, images, total_dur):
+        """Distribute captions and images across scenes."""
         if not captions:
-            captions = [topic] * 6
-        while len(captions) < 6:
-            captions.append(captions[-1])
-        captions = captions[:6]
+            captions = [""] * max(1, len(images))
 
-        speakers = ["cat", "raccoon", "cat", "raccoon", "cat", "raccoon"]
-        emotions = ["surprise", "normal", "normal", "thinking", "happy", "surprise"]
-        ratios = [0.13, 0.17, 0.18, 0.17, 0.18, 0.17]
+        # Ensure at least as many scenes as images
+        while len(captions) < len(images):
+            captions.append(captions[-1] if captions else "")
+
+        # Limit to available images (cycle if fewer images than captions)
+        num_scenes = len(captions)
+        if num_scenes > 8:
+            num_scenes = 8
+            captions = captions[:8]
+
+        # Distribute duration evenly
+        scene_dur = total_dur / num_scenes
 
         scenes = []
-        for i, (cap, sp, emo, r) in enumerate(zip(captions, speakers, emotions, ratios)):
+        for i in range(num_scenes):
+            img_idx = i % len(images)
             scenes.append({
-                'text': cap,
-                'speaker': sp,
-                'emotion': emo,
-                'dur': total_dur * r,
-                'palette': SCENE_PALETTES[i % len(SCENE_PALETTES)],
+                'text': captions[i],
+                'image': images[img_idx],
+                'dur': scene_dur,
                 'idx': i,
             })
+
         return scenes
-
-    # ─── Background rendering ─────────────────────────────────────
-
-    def _create_anime_bg(self, idx):
-        """Create anime-style gradient background with vignette."""
-        palette = SCENE_PALETTES[idx % len(SCENE_PALETTES)]
-        bg = np.zeros((self.HEIGHT, self.WIDTH, 3), dtype=np.uint8)
-
-        # Three-stop gradient: top → mid → bottom
-        mid_point = int(self.HEIGHT * 0.4)
-        for y in range(self.HEIGHT):
-            if y < mid_point:
-                r = y / mid_point
-                color = [
-                    int(palette['bg_top'][c] + (palette['bg_mid'][c] - palette['bg_top'][c]) * r)
-                    for c in range(3)
-                ]
-            else:
-                r = (y - mid_point) / (self.HEIGHT - mid_point)
-                color = [
-                    int(palette['bg_mid'][c] + (palette['bg_bot'][c] - palette['bg_mid'][c]) * (r ** 0.8))
-                    for c in range(3)
-                ]
-            bg[y, :] = color
-
-        # Vignette effect (darken edges)
-        cy, cx_c = self.HEIGHT // 2, self.WIDTH // 2
-        Y, X = np.ogrid[:self.HEIGHT, :self.WIDTH]
-        dist = np.sqrt(((X - cx_c) / cx_c) ** 2 + ((Y - cy) / cy) ** 2)
-        vignette = np.clip(1.0 - (dist - 0.6) * 0.8, 0.3, 1.0)
-        for c in range(3):
-            bg[:, :, c] = (bg[:, :, c] * vignette).astype(np.uint8)
-
-        return bg
-
-    def _draw_light_rays(self, draw, t, palette):
-        """Draw anime-style light rays from top center."""
-        cx = self.WIDTH // 2
-        cy = -50
-        num_rays = 8
-        rotation = t * 0.15  # Slow rotation
-
-        for i in range(num_rays):
-            angle = (2 * math.pi * i / num_rays) + rotation
-            spread = 0.08
-            inner_r = 200
-            outer_r = 900
-
-            x1 = cx + int(math.cos(angle - spread) * outer_r)
-            y1 = cy + int(math.sin(angle - spread) * outer_r)
-            x2 = cx + int(math.cos(angle + spread) * outer_r)
-            y2 = cy + int(math.sin(angle + spread) * outer_r)
-
-            # Only draw rays going downward
-            if y1 > 0 or y2 > 0:
-                alpha = int(12 + 8 * math.sin(t * 0.8 + i))
-                try:
-                    draw.polygon([(cx, cy), (x1, y1), (x2, y2)],
-                                 fill=(*palette['glow'][:3], alpha))
-                except Exception:
-                    pass
-
-    def _draw_anime_stage(self, draw, ground_y, palette, t):
-        """Draw the stage/ground area where characters stand."""
-        W = self.WIDTH
-
-        # Main ground platform with perspective feel
-        # Shadow underneath
-        draw.rounded_rectangle(
-            [30, ground_y + 8, W - 30, ground_y + 200],
-            radius=20, fill=(0, 0, 0, 50)
-        )
-
-        # Platform body
-        draw.rounded_rectangle(
-            [40, ground_y, W - 40, ground_y + 190],
-            radius=18, fill=(*palette['bg_mid'][:3], 140)
-        )
-
-        # Top edge glow line
-        glow = palette['glow'][:3]
-        draw.rounded_rectangle(
-            [40, ground_y - 2, W - 40, ground_y + 4],
-            radius=3, fill=(*glow, 120)
-        )
-
-        # Subtle grid lines on platform (anime/sci-fi floor look)
-        for i in range(5):
-            gy = ground_y + 30 + i * 35
-            alpha = max(10, 35 - i * 6)
-            draw.line([60, gy, W - 60, gy], fill=(*glow, alpha), width=1)
-
-        # Vertical grid (converging for perspective)
-        for i in range(7):
-            gx = 100 + i * 140
-            alpha = 20
-            draw.line([gx, ground_y + 10, gx, ground_y + 180],
-                      fill=(*glow, alpha), width=1)
-
-    def _draw_name_badge(self, draw, cx, y, name, font, bg_color, text_color, active=False):
-        """Draw character name badge."""
-        try:
-            bb = draw.textbbox((0, 0), name, font=font)
-            tw = bb[2] - bb[0]
-        except Exception:
-            tw = len(name) * 12
-
-        bw = tw + 24
-        bh = 30
-
-        # Active indicator (glowing outline)
-        if active:
-            draw.rounded_rectangle(
-                [cx - bw // 2 - 3, y - 3, cx + bw // 2 + 3, y + bh + 3],
-                radius=12, fill=(255, 255, 255, 60)
-            )
-
-        # Badge body
-        draw.rounded_rectangle(
-            [cx - bw // 2 - 2, y - 2, cx + bw // 2 + 2, y + bh + 2],
-            radius=10, fill=(0, 0, 0, 200)
-        )
-        draw.rounded_rectangle(
-            [cx - bw // 2, y, cx + bw // 2, y + bh],
-            radius=9, fill=bg_color
-        )
-
-        # Name text
-        draw.text((cx - tw // 2, y + 5), name, font=font, fill=text_color)
-
-    def _draw_top_label(self, draw, label, topic, topic_font, label_font, palette):
-        """Draw the framework label and topic at the top of the screen."""
-        W = self.WIDTH
-
-        # Framework label (e.g., "🔥 HOOK")
-        try:
-            bb = draw.textbbox((0, 0), label, font=label_font)
-            lw = bb[2] - bb[0]
-        except Exception:
-            lw = len(label) * 14
-
-        cx = W // 2
-
-        # Label background pill
-        draw.rounded_rectangle(
-            [cx - lw // 2 - 16, 25, cx + lw // 2 + 16, 60],
-            radius=14, fill=(*palette['accent'][:3], 200)
-        )
-        # Label outline
-        draw.rounded_rectangle(
-            [cx - lw // 2 - 17, 24, cx + lw // 2 + 17, 61],
-            radius=15, outline=(0, 0, 0, 150), width=2
-        )
-        draw.text((cx - lw // 2, 30), label, font=label_font, fill=(0, 0, 0, 230))
-
-        # Topic text below label (smaller)
-        topic_display = f"Topic: {topic}"
-        try:
-            bb2 = draw.textbbox((0, 0), topic_display, font=label_font)
-            tw = bb2[2] - bb2[0]
-        except Exception:
-            tw = len(topic_display) * 12
-
-        draw.rounded_rectangle(
-            [cx - tw // 2 - 12, 68, cx + tw // 2 + 12, 95],
-            radius=10, fill=(0, 0, 0, 120)
-        )
-        draw.text((cx - tw // 2, 72), topic_display, font=label_font,
-                  fill=(255, 255, 255, 200))

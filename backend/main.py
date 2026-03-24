@@ -21,6 +21,7 @@ import re
 from services.video_generator import VideoGenerator
 from services.supabase_client import supabase_client
 from services.youtube_uploader import YouTubeUploader
+from services.series_manager import series_manager
 
 # Configure logging
 logging.basicConfig(
@@ -122,6 +123,25 @@ class VideoStatus(BaseModel):
     error: Optional[str] = None
     created_at: str
     updated_at: str
+
+
+class SeriesRequest(BaseModel):
+    name: str
+    topic_niche: str
+    schedule: Optional[str] = "3_per_week"
+    voice: Optional[str] = "aditya"
+    custom_prompt: Optional[str] = ""
+    video_style: Optional[str] = "faceless"
+
+
+class SeriesUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    topic_niche: Optional[str] = None
+    schedule: Optional[str] = None
+    voice: Optional[str] = None
+    custom_prompt: Optional[str] = None
+    video_style: Optional[str] = None
+    status: Optional[str] = None
 
 
 # Health check endpoint
@@ -734,6 +754,155 @@ async def upload_video_to_youtube(video_id: str, video: dict):
     except Exception as e:
         logger.error(f"❌ YouTube upload failed for video {video_id}: {e}")
         logger.error(traceback.format_exc())
+
+
+# ═══════════════════════════════════════════════════════════════
+#  SERIES MANAGEMENT ENDPOINTS
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/series")
+async def create_series(request: SeriesRequest):
+    """Create a new video series."""
+    series = series_manager.create_series(
+        name=request.name,
+        topic_niche=request.topic_niche,
+        schedule=request.schedule,
+        voice=request.voice,
+        custom_prompt=request.custom_prompt,
+        video_style=request.video_style,
+    )
+    return series
+
+
+@app.get("/api/series")
+async def list_series():
+    """List all series."""
+    return series_manager.list_series()
+
+
+@app.get("/api/series/stats")
+async def get_series_stats():
+    """Get overall series statistics."""
+    return series_manager.get_stats()
+
+
+@app.get("/api/series/{series_id}")
+async def get_series(series_id: str):
+    """Get a single series."""
+    series = series_manager.get_series(series_id)
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+    return series
+
+
+@app.patch("/api/series/{series_id}")
+async def update_series(series_id: str, request: SeriesUpdateRequest):
+    """Update a series."""
+    updates = {k: v for k, v in request.dict().items() if v is not None}
+    series = series_manager.update_series(series_id, updates)
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+    return series
+
+
+@app.delete("/api/series/{series_id}")
+async def delete_series(series_id: str):
+    """Delete a series."""
+    if series_manager.delete_series(series_id):
+        return {"message": "Series deleted"}
+    raise HTTPException(status_code=404, detail="Series not found")
+
+
+@app.post("/api/series/{series_id}/generate")
+async def generate_series_video(series_id: str, background_tasks: BackgroundTasks):
+    """Generate a new video for a series using AI topic selection."""
+    series = series_manager.get_series(series_id)
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+
+    # Use Gemini to generate a fresh topic within the series niche
+    topic = await _generate_series_topic(series)
+
+    # Create video record
+    video_id = str(uuid.uuid4())
+    video_data = {
+        "id": video_id,
+        "topic": topic,
+        "status": "processing",
+        "created_at": datetime.utcnow().isoformat(),
+        "updated_at": datetime.utcnow().isoformat()
+    }
+    await supabase_client.create_video(video_data)
+
+    # Start generation in background
+    background_tasks.add_task(
+        _generate_series_video_task, series, video_id, topic
+    )
+
+    return {
+        "id": video_id,
+        "topic": topic,
+        "series_id": series_id,
+        "series_name": series["name"],
+        "status": "processing",
+        "message": f"Generating video for series '{series['name']}'"
+    }
+
+
+async def _generate_series_topic(series: dict) -> str:
+    """Use Gemini to generate a unique topic for the series niche."""
+    try:
+        import google.genai as genai
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+        existing_topics = [v.get("topic", "") for v in series.get("videos_generated", [])]
+        existing_str = ", ".join(existing_topics[-10:]) if existing_topics else "none yet"
+
+        prompt = f"""Generate ONE unique, viral-worthy topic for a Hindi YouTube Short.
+        
+        Series niche: {series['topic_niche']}
+        Series name: {series['name']}
+        Already covered topics: {existing_str}
+        
+        {f"Custom instructions: {series['custom_prompt']}" if series.get('custom_prompt') else ""}
+        
+        Requirements:
+        - Must be DIFFERENT from already covered topics
+        - Should be interesting and educational
+        - 2-4 words maximum
+        - Should work well for Hindi/Hinglish content
+        
+        Return ONLY the topic text, nothing else."""
+
+        response = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+        topic = response.text.strip().strip('"').strip("'")
+        logger.info(f"🎯 Generated topic for series '{series['name']}': {topic}")
+        return topic
+    except Exception as e:
+        logger.error(f"Topic generation failed: {e}")
+        return f"{series['topic_niche']} Facts"
+
+
+async def _generate_series_video_task(series: dict, video_id: str, topic: str):
+    """Background task to generate a video for a series."""
+    try:
+        result = await video_generator.generate_video_pipeline(
+            video_id=video_id,
+            topic=topic,
+            voice=series.get("voice", "aditya")
+        )
+        series_manager.record_video_generated(series["id"], video_id, topic)
+        logger.info(f"✅ Series video generated: {topic} for '{series['name']}'")
+    except Exception as e:
+        logger.error(f"❌ Series video generation failed: {e}")
+        try:
+            await supabase_client.update_video(video_id, {
+                "status": "failed",
+                "error": str(e),
+                "updated_at": datetime.utcnow().isoformat()
+            })
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

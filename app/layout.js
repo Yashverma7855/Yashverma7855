@@ -1,8 +1,8 @@
 import './globals.css'
 
 export const metadata = {
-  title: 'Solo YouTube Automation Agent | Hindi Shorts Generator',
-  description: 'AI-powered Hindi YouTube Shorts generator with automated script, voiceover, and video creation',
+  title: 'AutoShorts | YouTube Automation Platform',
+  description: 'AI-powered YouTube Shorts automation — auto-generate, schedule, and publish faceless videos',
 }
 
 export default function RootLayout({ children }) {
