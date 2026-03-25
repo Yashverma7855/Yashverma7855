@@ -1,109 +1,5 @@
 [
   {
-    "timestamp": "2026-03-25T12:39:27.204521",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:29.733435",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:32.401003",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:35.155837",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:37.712707",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:40.469374",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:42.995986",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:46.414950",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:49.521147",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:52.924346",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:55.808367",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:39:58.539485",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
-    "timestamp": "2026-03-25T12:40:00.980107",
-    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
-    "series_name": "Space Explorer",
-    "action": "scheduled",
-    "status": "ok",
-    "details": "Schedule: daily"
-  },
-  {
     "timestamp": "2026-03-25T12:40:03.370332",
     "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
     "series_name": "Space Explorer",
@@ -793,6 +689,110 @@
   },
   {
     "timestamp": "2026-03-25T13:56:00.985106",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:33.781426",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:36.500319",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:39.543585",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:42.604986",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:45.828469",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:48.563150",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:51.228198",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:53.731925",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:56.232274",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:11:58.656785",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:12:01.920608",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:12:04.868811",
+    "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
+    "series_name": "Space Explorer",
+    "action": "scheduled",
+    "status": "ok",
+    "details": "Schedule: daily"
+  },
+  {
+    "timestamp": "2026-03-25T14:12:07.410080",
     "series_id": "add63727-44eb-4363-a3f9-fb88aed26fe8",
     "series_name": "Space Explorer",
     "action": "scheduled",

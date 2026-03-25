@@ -219,31 +219,7 @@ export default function LogicLabApp() {
 
         {/* YouTube Status */}
         <div className="p-3 border-t border-cyan-500/10">
-          <div className="bg-[#0e0f16] rounded-lg p-3 border border-white/5">
-            <div className="flex items-center gap-2 mb-2">
-              <Youtube className="w-3.5 h-3.5 text-red-400" />
-              <span className="text-[10px] text-white/40 uppercase tracking-wider">YouTube</span>
-            </div>
-            {ytStatus.authenticated ? (
-              <div className="flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="text-[10px] text-emerald-400">Connected</span>
-              </div>
-            ) : (
-              <button
-                onClick={async () => {
-                  try {
-                    const res = await fetch(`${API}/youtube/auth-url`)
-                    const data = await res.json()
-                    if (data.auth_url) window.open(data.auth_url, '_blank')
-                  } catch (e) { console.error(e) }
-                }}
-                className="text-[10px] text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
-              >
-                Connect Account
-              </button>
-            )}
-          </div>
+          <YouTubeConnect ytStatus={ytStatus} fetchAll={fetchAll} />
         </div>
 
         {/* Stats */}
@@ -656,7 +632,8 @@ function ReviewQueueView({ videos, ytStatus, deleteVideo, fetchAll }) {
                       onClick={async () => {
                         const res = await fetch(`${API}/youtube/auth-url`)
                         const data = await res.json()
-                        if (data.auth_url) window.open(data.auth_url, '_blank')
+                        if (data.auth_url) window.open(data.auth_url, '_blank', 'noopener,noreferrer')
+                        alert('After authorizing with Google, copy the code from the URL bar and paste it in the YouTube Connect panel in the sidebar.')
                       }}
                       className="flex-1 h-10 bg-red-600 hover:bg-red-500 text-sm font-semibold gap-2"
                     >
@@ -1310,6 +1287,108 @@ function VideoPlayerModal({ video, onClose }) {
 // ═══════════════════════════════════════════════════════════════
 //  SHARED COMPONENTS
 // ═══════════════════════════════════════════════════════════════
+
+
+// ═══════════════════════════════════════════════════════════════
+//  YOUTUBE CONNECT (Manual OAuth Code Flow)
+// ═══════════════════════════════════════════════════════════════
+
+function YouTubeConnect({ ytStatus, fetchAll }) {
+  const [showCodeInput, setShowCodeInput] = useState(false)
+  const [authUrl, setAuthUrl] = useState('')
+  const [code, setCode] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const startAuth = async () => {
+    try {
+      const res = await fetch(`${API}/youtube/auth-url`)
+      const data = await res.json()
+      if (data.auth_url) {
+        setAuthUrl(data.auth_url)
+        setShowCodeInput(true)
+        setError('')
+        // Open Google consent in a new tab
+        window.open(data.auth_url, '_blank', 'noopener,noreferrer')
+      }
+    } catch (e) {
+      setError('Failed to generate auth URL')
+    }
+  }
+
+  const submitCode = async () => {
+    if (!code.trim()) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const res = await fetch(`${API}/youtube/callback?code=${encodeURIComponent(code.trim())}`, {
+        method: 'POST',
+      })
+      if (res.ok) {
+        setShowCodeInput(false)
+        setCode('')
+        fetchAll()
+      } else {
+        setError('Invalid code. Please try again.')
+      }
+    } catch {
+      setError('Connection error.')
+    }
+    setSubmitting(false)
+  }
+
+  return (
+    <div className="bg-[#0e0f16] rounded-lg p-3 border border-white/5">
+      <div className="flex items-center gap-2 mb-2">
+        <Youtube className="w-3.5 h-3.5 text-red-400" />
+        <span className="text-[10px] text-white/40 uppercase tracking-wider">YouTube</span>
+      </div>
+      {ytStatus.authenticated ? (
+        <div className="flex items-center gap-1.5">
+          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span className="text-[10px] text-emerald-400">Connected</span>
+        </div>
+      ) : showCodeInput ? (
+        <div className="space-y-2">
+          <p className="text-[9px] text-white/30 leading-relaxed">
+            1. A Google sign-in tab opened<br/>
+            2. Authorize Logic Lab<br/>
+            3. Copy the <b className="text-cyan-400">code</b> from the URL bar<br/>
+            <span className="text-white/15">(The page will show an error — that&apos;s normal. Copy the code= value from the URL)</span>
+          </p>
+          <Input
+            value={code}
+            onChange={e => setCode(e.target.value)}
+            placeholder="Paste code here..."
+            className="bg-[#12131a] border-white/10 text-[10px] h-7"
+            onKeyDown={e => e.key === 'Enter' && submitCode()}
+          />
+          {error && <p className="text-[9px] text-red-400">{error}</p>}
+          <div className="flex gap-1">
+            <Button size="sm" onClick={submitCode} disabled={submitting || !code.trim()}
+              className="bg-cyan-600 hover:bg-cyan-500 text-[9px] h-6 px-2 flex-1">
+              {submitting ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Connect'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => { setShowCodeInput(false); setCode('') }}
+              className="border-white/10 text-white/40 text-[9px] h-6 px-2">
+              Cancel
+            </Button>
+          </div>
+          <button onClick={() => window.open(authUrl, '_blank', 'noopener,noreferrer')}
+            className="text-[9px] text-cyan-400/60 hover:text-cyan-400 underline">
+            Re-open Google sign-in →
+          </button>
+        </div>
+      ) : (
+        <button onClick={startAuth}
+          className="text-[10px] text-cyan-400 hover:text-cyan-300 underline underline-offset-2">
+          Connect Account
+        </button>
+      )}
+    </div>
+  )
+}
+
 
 function StatusDot({ status }) {
   const colors = {

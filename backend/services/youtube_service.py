@@ -56,34 +56,20 @@ class YouTubeService:
             logger.error(f"❌ Could not save token: {e}")
 
     def get_auth_url(self) -> str:
-        """Generate OAuth authorization URL for user consent."""
+        """Generate OAuth authorization URL using client_secrets.json (installed app).
+        Uses redirect_uri=http://localhost so user copies the code manually."""
         from google_auth_oauthlib.flow import Flow
 
-        # Use the .env credentials for web-compatible redirect
-        client_id = os.getenv("GOOGLE_CLIENT_ID", "")
-        client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
-        redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "")
-
-        if client_id and client_secret and redirect_uri:
-            # Web OAuth flow
-            client_config = {
-                "web": {
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-                    "token_uri": "https://oauth2.googleapis.com/token",
-                    "redirect_uris": [redirect_uri],
-                }
-            }
-            flow = Flow.from_client_config(client_config, SCOPES, redirect_uri=redirect_uri)
-        elif os.path.exists(CLIENT_SECRETS_FILE):
-            # Installed app flow (fallback)
-            flow = Flow.from_client_secrets_file(
-                CLIENT_SECRETS_FILE, SCOPES,
-                redirect_uri="urn:ietf:wg:oauth:2.0:oob"
-            )
-        else:
+        if not os.path.exists(CLIENT_SECRETS_FILE):
+            logger.error("❌ client_secrets.json not found")
             return ""
+
+        # Use installed app flow with localhost redirect
+        # User will copy the auth code from the browser URL bar
+        flow = Flow.from_client_secrets_file(
+            CLIENT_SECRETS_FILE, SCOPES,
+            redirect_uri="http://localhost"
+        )
 
         auth_url, _ = flow.authorization_url(
             access_type='offline',
@@ -97,28 +83,13 @@ class YouTubeService:
         try:
             from google_auth_oauthlib.flow import Flow
 
-            client_id = os.getenv("GOOGLE_CLIENT_ID", "")
-            client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
-            redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "")
-
-            if client_id and client_secret and redirect_uri:
-                client_config = {
-                    "web": {
-                        "client_id": client_id,
-                        "client_secret": client_secret,
-                        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-                        "token_uri": "https://oauth2.googleapis.com/token",
-                        "redirect_uris": [redirect_uri],
-                    }
-                }
-                flow = Flow.from_client_config(client_config, SCOPES, redirect_uri=redirect_uri)
-            elif os.path.exists(CLIENT_SECRETS_FILE):
-                flow = Flow.from_client_secrets_file(
-                    CLIENT_SECRETS_FILE, SCOPES,
-                    redirect_uri="urn:ietf:wg:oauth:2.0:oob"
-                )
-            else:
+            if not os.path.exists(CLIENT_SECRETS_FILE):
                 return False
+
+            flow = Flow.from_client_secrets_file(
+                CLIENT_SECRETS_FILE, SCOPES,
+                redirect_uri="http://localhost"
+            )
 
             flow.fetch_token(code=code)
             self._credentials = flow.credentials
