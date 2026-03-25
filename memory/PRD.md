@@ -43,7 +43,7 @@ Logic Lab is a desktop-based YouTube automation powerhouse that generates 60-sec
 - Schedule: daily, 3_per_week, weekly, 2_per_day
 - Voice Selection: Per-series voice setting
 
-## Completed Features (Phase 1)
+## Completed Features (Phase 1 + Phase 2)
 - [x] FastAPI backend with all endpoints
 - [x] Auto-start mechanism (instrumentation.js + start_backend.sh)
 - [x] Hypernatural.ai video generation
@@ -52,12 +52,13 @@ Logic Lab is a desktop-based YouTube automation powerhouse that generates 60-sec
 - [x] Lo-Fi background music generation
 - [x] Series management with master prompts
 - [x] Video streaming via API
-- [x] Dashboard UI (AutoShorts-style)
+- [x] **Logic Lab branding** — full Cyber-Lab dark theme, sidebar, header, @LogicLabAI
+- [x] **Review Queue** — video preview player, Gemini SEO metadata, metadata editor, approve & upload button
+- [x] **YouTube OAuth bridge** — OAuth 2.0 flow, token persistence, upload as Unlisted
+- [x] **Series Master Prompt UI** — large text area for defining series personality/persona
+- [x] **Video SEO API** — AI-generated Hindi titles, descriptions, and tags
 
 ## Upcoming Features
-- [ ] Logic Lab branding (rebrand from AutoShorts)
-- [ ] Review Queue screen (preview videos before YouTube upload)
 - [ ] Auto-Pilot background scheduler (daily video generation)
-- [ ] YouTube OAuth & Upload (using client_secrets.json)
 - [ ] macOS Desktop packaging (Nextron)
 - [ ] System tray icon for progress
