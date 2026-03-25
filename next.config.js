@@ -110,6 +110,31 @@ const nextConfig = {
         source: '/api/backend/videos/:id/metadata',
         destination: 'http://localhost:8001/api/videos/:id/metadata',
       },
+      // Scheduler (Auto-Pilot)
+      {
+        source: '/api/backend/scheduler/status',
+        destination: 'http://localhost:8001/api/scheduler/status',
+      },
+      {
+        source: '/api/backend/scheduler/schedule',
+        destination: 'http://localhost:8001/api/scheduler/schedule',
+      },
+      {
+        source: '/api/backend/scheduler/log',
+        destination: 'http://localhost:8001/api/scheduler/log',
+      },
+      {
+        source: '/api/backend/scheduler/start',
+        destination: 'http://localhost:8001/api/scheduler/start',
+      },
+      {
+        source: '/api/backend/scheduler/stop',
+        destination: 'http://localhost:8001/api/scheduler/stop',
+      },
+      {
+        source: '/api/backend/scheduler/trigger/:id',
+        destination: 'http://localhost:8001/api/scheduler/trigger/:id',
+      },
     ];
   },
   async headers() {

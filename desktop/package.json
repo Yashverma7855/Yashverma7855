@@ -1,0 +1,55 @@
+{
+  "name": "logic-lab",
+  "productName": "Logic Lab",
+  "version": "1.0.0",
+  "description": "YouTube Automation Powerhouse — @LogicLabAI",
+  "author": "@LogicLabAI",
+  "main": "main/background.js",
+  "scripts": {
+    "dev": "nextron",
+    "build": "nextron build",
+    "build:mac": "nextron build --mac",
+    "build:win": "nextron build --win",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "electron-serve": "^2.1.1",
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "electron": "^28.1.4",
+    "electron-builder": "^24.9.1",
+    "next": "^14.2.3",
+    "nextron": "^9.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.0"
+  },
+  "build": {
+    "appId": "com.logiclabai.app",
+    "productName": "Logic Lab",
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "resources/icon.icns",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] }
+      ],
+      "extraResources": [
+        {
+          "from": "../backend",
+          "to": "backend",
+          "filter": ["**/*", "!temp/**", "!__pycache__/**", "!*.pyc"]
+        }
+      ]
+    },
+    "files": [
+      "main/**/*",
+      "renderer/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    }
+  }
+}

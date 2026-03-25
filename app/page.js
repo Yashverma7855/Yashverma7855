@@ -45,6 +45,8 @@ export default function LogicLabApp() {
   const [showCreateSeries, setShowCreateSeries] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [selectedVideo, setSelectedVideo] = useState(null)
+  const [schedulerStatus, setSchedulerStatus] = useState({ running: false, jobs: [] })
+  const [schedulerLog, setSchedulerLog] = useState([])
 
   const [newSeries, setNewSeries] = useState({
     name: '', topic_niche: '', schedule: 'daily', voice: 'shubh', master_prompt: ''
@@ -67,6 +69,16 @@ export default function LogicLabApp() {
       }
       if (statsRes.ok) setStats(await statsRes.json())
       if (ytRes && ytRes.ok) setYtStatus(await ytRes.json())
+
+      // Fetch scheduler data
+      try {
+        const [schStatusRes, schLogRes] = await Promise.all([
+          fetch(`${API}/scheduler/status`),
+          fetch(`${API}/scheduler/log`),
+        ])
+        if (schStatusRes.ok) setSchedulerStatus(await schStatusRes.json())
+        if (schLogRes.ok) setSchedulerLog(await schLogRes.json())
+      } catch {}
     } catch (e) { console.error(e) }
     setLoading(false)
   }, [])
@@ -147,6 +159,7 @@ export default function LogicLabApp() {
   const tabs = [
     { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard },
     { id: 'review', label: 'Review Queue', icon: Eye, badge: completedVideos.filter(v => !v.youtube_url).length },
+    { id: 'schedule', label: 'Auto-Pilot', icon: Calendar, badge: schedulerStatus.running ? 0 : -1 },
     { id: 'series', label: 'Series', icon: Layers },
     { id: 'create', label: 'Generate', icon: Zap },
     { id: 'library', label: 'All Videos', icon: Library },
@@ -196,6 +209,9 @@ export default function LogicLabApp() {
                 <span className="bg-cyan-500/20 text-cyan-400 text-[10px] px-1.5 py-0.5 rounded-full font-medium min-w-[18px] text-center">
                   {tab.badge}
                 </span>
+              )}
+              {tab.badge === -1 && (
+                <span className="bg-amber-500/20 text-amber-400 text-[9px] px-1 py-0.5 rounded-full">OFF</span>
               )}
             </button>
           ))}
@@ -262,6 +278,14 @@ export default function LogicLabApp() {
           <ReviewQueueView
             videos={completedVideos} ytStatus={ytStatus}
             deleteVideo={deleteVideo} fetchAll={fetchAll}
+          />
+        )}
+        {activeTab === 'schedule' && (
+          <ScheduleView
+            schedulerStatus={schedulerStatus}
+            schedulerLog={schedulerLog}
+            series={series}
+            fetchAll={fetchAll}
           />
         )}
         {activeTab === 'series' && (
@@ -670,6 +694,198 @@ function ReviewQueueView({ videos, ytStatus, deleteVideo, fetchAll }) {
                 <p className="text-sm text-white/30 mb-1">Select a video to review</p>
                 <p className="text-[10px] text-white/15">Preview, edit metadata, and approve for YouTube upload</p>
               </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+
+
+// ═══════════════════════════════════════════════════════════════
+//  SCHEDULE (AUTO-PILOT) VIEW
+// ═══════════════════════════════════════════════════════════════
+
+function ScheduleView({ schedulerStatus, schedulerLog, series, fetchAll }) {
+  const [toggling, setToggling] = useState(false)
+
+  const toggleScheduler = async () => {
+    setToggling(true)
+    try {
+      const action = schedulerStatus.running ? 'stop' : 'start'
+      await fetch(`${API}/scheduler/${action}`, { method: 'POST' })
+      setTimeout(fetchAll, 1000)
+    } catch (e) { console.error(e) }
+    setToggling(false)
+  }
+
+  const triggerNow = async (seriesId) => {
+    try {
+      await fetch(`${API}/scheduler/trigger/${seriesId}`, { method: 'POST' })
+      fetchAll()
+    } catch (e) { console.error(e) }
+  }
+
+  const jobs = schedulerStatus.jobs || []
+  const currentGen = schedulerStatus.current_generation
+
+  return (
+    <div className="p-6 max-w-6xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-xl font-bold mb-0.5 tracking-wide">Auto-Pilot</h2>
+          <p className="text-white/30 text-xs">Automated video generation scheduler</p>
+        </div>
+        <Button
+          onClick={toggleScheduler}
+          disabled={toggling}
+          className={`text-xs h-8 gap-1.5 ${
+            schedulerStatus.running
+              ? 'bg-red-600/80 hover:bg-red-500'
+              : 'bg-emerald-600 hover:bg-emerald-500'
+          }`}
+        >
+          {toggling ? <Loader2 className="w-3 h-3 animate-spin" /> :
+            schedulerStatus.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+          {schedulerStatus.running ? 'Stop Auto-Pilot' : 'Start Auto-Pilot'}
+        </Button>
+      </div>
+
+      {/* Engine Status Banner */}
+      <div className={`rounded-xl p-4 mb-5 border ${
+        schedulerStatus.running
+          ? 'bg-emerald-500/5 border-emerald-500/15'
+          : 'bg-white/3 border-white/5'
+      }`}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+              schedulerStatus.running ? 'bg-emerald-500/15' : 'bg-white/5'
+            }`}>
+              <Zap className={`w-5 h-5 ${schedulerStatus.running ? 'text-emerald-400' : 'text-white/25'}`} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">
+                {schedulerStatus.running ? 'Auto-Pilot Active' : 'Auto-Pilot Paused'}
+              </h3>
+              <p className="text-[10px] text-white/30">
+                {jobs.length} series scheduled • Videos land in Review Queue for approval
+              </p>
+            </div>
+          </div>
+          {schedulerStatus.running && (
+            <div className="flex items-center gap-1.5">
+              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-[10px] text-emerald-400">Running</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Currently Generating */}
+      {currentGen && (
+        <div className="bg-cyan-500/5 border border-cyan-500/15 rounded-xl p-4 mb-5">
+          <div className="flex items-center gap-2 mb-1">
+            <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
+            <span className="text-xs font-semibold text-cyan-300">Generating Now</span>
+          </div>
+          <p className="text-xs text-white/50 ml-6">
+            Series: {currentGen.series_name} — Started {new Date(currentGen.started_at).toLocaleTimeString()}
+          </p>
+        </div>
+      )}
+
+      {/* Scheduled Jobs */}
+      <div className="mb-6">
+        <h3 className="text-xs font-semibold text-white/50 uppercase tracking-wider mb-3">Upcoming Generations</h3>
+        {jobs.length > 0 ? (
+          <div className="space-y-2">
+            {jobs.map(job => (
+              <div key={job.series_id} className="bg-[#0d0e14] border border-white/5 rounded-xl p-4 hover:border-cyan-500/10 transition-all">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-cyan-500/10 flex items-center justify-center">
+                      <Calendar className="w-4 h-4 text-cyan-400" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium">{job.series_name}</h4>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        <span className="text-[10px] text-white/30">
+                          {SCHEDULES.find(s => s.id === job.schedule)?.label || job.schedule}
+                        </span>
+                        <span className="text-[10px] text-white/20">•</span>
+                        <span className="text-[10px] text-white/30">Voice: {job.voice}</span>
+                        {job.last_run && (
+                          <>
+                            <span className="text-[10px] text-white/20">•</span>
+                            <span className="text-[10px] text-white/30">
+                              Last: {new Date(job.last_run).toLocaleString()}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-xs font-medium text-cyan-400">{job.time_until_next}</p>
+                      <p className="text-[9px] text-white/20">until next</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => triggerNow(job.series_id)}
+                      className="bg-cyan-600 hover:bg-cyan-500 text-[10px] h-7 px-2.5"
+                    >
+                      <Zap className="w-3 h-3 mr-1" /> Now
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-10 bg-[#0d0e14] border border-white/5 rounded-xl">
+            <Calendar className="w-8 h-8 text-white/10 mx-auto mb-2" />
+            <p className="text-xs text-white/25 mb-1">No scheduled jobs</p>
+            <p className="text-[10px] text-white/15">Create an Active series to start auto-pilot</p>
+          </div>
+        )}
+      </div>
+
+      {/* Activity Log */}
+      <div>
+        <h3 className="text-xs font-semibold text-white/50 uppercase tracking-wider mb-3">Activity Log</h3>
+        <div className="bg-[#0d0e14] border border-white/5 rounded-xl overflow-hidden">
+          {schedulerLog.length > 0 ? (
+            <div className="divide-y divide-white/3">
+              {schedulerLog.map((entry, i) => (
+                <div key={i} className="flex items-center justify-between px-4 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-1.5 h-1.5 rounded-full ${
+                      entry.status === 'ok' ? 'bg-emerald-400' :
+                      entry.status === 'failed' ? 'bg-red-400' : 'bg-amber-400'
+                    }`} />
+                    <div>
+                      <span className="text-xs font-medium">{entry.series_name}</span>
+                      <span className="text-[10px] text-white/25 ml-2">{entry.action}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {entry.details && (
+                      <span className="text-[10px] text-white/20 max-w-[200px] truncate">{entry.details}</span>
+                    )}
+                    <span className="text-[10px] text-white/15">
+                      {new Date(entry.timestamp).toLocaleTimeString()}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <p className="text-xs text-white/20">No activity yet</p>
             </div>
           )}
         </div>

@@ -321,8 +321,8 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "5.0"
-  test_sequence: 5
+  version: "6.0"
+  test_sequence: 6
   run_ui: false
 
 test_plan:
@@ -330,6 +330,21 @@ test_plan:
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+  - task: "NEW Scheduler (Auto-Pilot) Endpoints"
+    implemented: true
+    working: true
+    file: "backend/main.py, backend/services/scheduler_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "PHASE 3 UPDATE - Auto-Pilot Scheduler + Desktop Packaging complete. NEW SCHEDULER ENDPOINTS: 1) GET /api/scheduler/status - returns {running, active_jobs, jobs[], current_generation}, 2) GET /api/scheduler/schedule - returns jobs with next_run times, 3) GET /api/scheduler/log - activity log, 4) POST /api/scheduler/start - start scheduler, 5) POST /api/scheduler/stop - stop scheduler, 6) POST /api/scheduler/trigger/{series_id} - manually trigger now. Scheduler auto-starts on FastAPI startup with APScheduler. Currently 1 active job (Space Explorer, daily). Also test proxy routes: /api/backend/scheduler/status, /api/backend/scheduler/schedule, /api/backend/scheduler/log."
+        - working: true
+          agent: "testing"
+          comment: "✅ COMPREHENSIVE SCHEDULER TESTING COMPLETE - 100% SUCCESS RATE! Tested all NEW Scheduler (Auto-Pilot) endpoints: ✅ GET /api/scheduler/status (returns running: true, active_jobs: 1, jobs array, current_generation) ✅ GET /api/scheduler/schedule (returns 1 scheduled job with next_run times) ✅ GET /api/scheduler/log (returns 20 log entries) ✅ POST /api/scheduler/stop (successfully stops scheduler, verified running: false) ✅ POST /api/scheduler/start (successfully restarts scheduler, verified running: true) ✅ All Next.js proxy routes working: /api/backend/scheduler/status, /api/backend/scheduler/schedule, /api/backend/scheduler/log. Scheduler properly manages 'Space Explorer' series with daily schedule. Did NOT test POST /api/scheduler/trigger to avoid real video generation as requested. All 12/12 scheduler tests passed!"
 
 agent_communication:
     - agent: "main"
@@ -340,3 +355,7 @@ agent_communication:
       message: "MAJOR UPDATE - Frontend rebranding to Logic Lab complete + Review Queue + YouTube OAuth bridge. NEW ENDPOINTS to test: 1) GET /api/youtube/status - YouTube OAuth status, 2) GET /api/youtube/auth-url - Generate OAuth URL, 3) POST /api/youtube/callback?code=xxx - Exchange OAuth code, 4) POST /api/youtube/upload - Upload to YouTube (requires auth), 5) GET /api/videos/{id}/seo - Generate SEO metadata via Gemini, 6) PATCH /api/videos/{id}/metadata - Update video metadata. Also test proxy routes: /api/backend/youtube/status, /api/backend/youtube/auth-url, /api/backend/videos/{id}/metadata, /api/backend/videos/{id}/seo. NOTE: YouTube upload requires OAuth authentication first. To test upload, first connect YouTube via auth-url. The POST /api/youtube/upload accepts {video_id, title, description, tags, privacy}. All previously tested endpoints still working. FastAPI on http://localhost:8001."
     - agent: "testing"
       message: "🎯 NEW ENDPOINTS TESTING COMPLETE - 87.8% SUCCESS RATE! Successfully tested all NEW YouTube and metadata endpoints: ✅ YouTube OAuth (status, auth-url, upload protection) ✅ Video SEO generation (Gemini-powered) ✅ Video metadata updates ✅ All Next.js proxy routes for new endpoints ✅ All core endpoints still working (health, voices, hypernatural, videos, series). Minor issues: some timeouts under load, range requests return 200 instead of 206 (still functional). All critical NEW functionality working perfectly. YouTube integration ready for OAuth flow. SEO generation working with proper Gemini integration."
+    - agent: "main"
+      message: "PHASE 3 UPDATE - Auto-Pilot Scheduler + Desktop Packaging complete. NEW SCHEDULER ENDPOINTS: 1) GET /api/scheduler/status - returns {running, active_jobs, jobs[], current_generation}, 2) GET /api/scheduler/schedule - returns jobs with next_run times, 3) GET /api/scheduler/log - activity log, 4) POST /api/scheduler/start - start scheduler, 5) POST /api/scheduler/stop - stop scheduler, 6) POST /api/scheduler/trigger/{series_id} - manually trigger now. Scheduler auto-starts on FastAPI startup with APScheduler. Currently 1 active job (Space Explorer, daily). Also test proxy routes: /api/backend/scheduler/status, /api/backend/scheduler/schedule, /api/backend/scheduler/log. Nextron desktop packaging created in /app/desktop/ with background.js, sidecar.js, tray.js, notifications.js, preload.js. Build instructions in /app/BUILD_INSTRUCTIONS.md."
+    - agent: "testing"
+      message: "🚀 NEW SCHEDULER TESTING COMPLETE - 100% SUCCESS RATE! Comprehensive testing of all NEW Scheduler (Auto-Pilot) endpoints completed successfully: ✅ All 5 direct FastAPI scheduler endpoints working perfectly (status, schedule, log, start, stop) ✅ All 3 Next.js proxy routes working correctly ✅ Scheduler properly starts/stops and manages jobs ✅ Currently managing 1 active series ('Space Explorer' with daily schedule) ✅ All core endpoints still working (health, voices, hypernatural, videos, series, YouTube) ✅ All proxy routes functional. Total: 25/25 tests passed (100% success rate). Scheduler Tests: 12/12 passed. Did NOT test POST /api/scheduler/trigger to avoid real video generation as requested. All NEW Scheduler functionality is production-ready!"

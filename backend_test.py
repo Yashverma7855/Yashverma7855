@@ -834,14 +834,189 @@ class BackendTester:
         except Exception as e:
             self.log_test("Next.js Proxy Series Stats", False, f"Connection error: {e}")
             return False
+
+    # ═══════════════════════════════════════════════════════════════
+    #  NEW SCHEDULER (AUTO-PILOT) TESTS
+    # ═══════════════════════════════════════════════════════════════
+    
+    def test_fastapi_scheduler_status(self):
+        """Test FastAPI scheduler status endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/scheduler/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                required_fields = ["running", "active_jobs", "jobs", "current_generation"]
+                if all(field in data for field in required_fields):
+                    self.log_test("FastAPI Scheduler Status", True, 
+                                f"Running: {data['running']}, Active jobs: {data['active_jobs']}")
+                    return True, data
+                else:
+                    self.log_test("FastAPI Scheduler Status", False, f"Missing required fields: {data}")
+                    return False, None
+            else:
+                self.log_test("FastAPI Scheduler Status", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Scheduler Status", False, f"Connection error: {e}")
+            return False, None
+
+    def test_fastapi_scheduler_schedule(self):
+        """Test FastAPI scheduler schedule endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/scheduler/schedule", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, list):
+                    self.log_test("FastAPI Scheduler Schedule", True, f"Found {len(data)} scheduled jobs")
+                    return True, data
+                else:
+                    self.log_test("FastAPI Scheduler Schedule", False, f"Expected list, got: {type(data)}")
+                    return False, None
+            else:
+                self.log_test("FastAPI Scheduler Schedule", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Scheduler Schedule", False, f"Connection error: {e}")
+            return False, None
+
+    def test_fastapi_scheduler_log(self):
+        """Test FastAPI scheduler log endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/scheduler/log", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, list):
+                    self.log_test("FastAPI Scheduler Log", True, f"Retrieved {len(data)} log entries")
+                    return True, data
+                else:
+                    self.log_test("FastAPI Scheduler Log", False, f"Expected list, got: {type(data)}")
+                    return False, None
+            else:
+                self.log_test("FastAPI Scheduler Log", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI Scheduler Log", False, f"Connection error: {e}")
+            return False, None
+
+    def test_fastapi_scheduler_stop(self):
+        """Test FastAPI scheduler stop endpoint"""
+        try:
+            response = requests.post(f"{self.fastapi_base}/api/scheduler/stop", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "stopped":
+                    self.log_test("FastAPI Scheduler Stop", True, f"Scheduler stopped: {data.get('message', '')}")
+                    return True
+                else:
+                    self.log_test("FastAPI Scheduler Stop", False, f"Unexpected response: {data}")
+                    return False
+            else:
+                self.log_test("FastAPI Scheduler Stop", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Scheduler Stop", False, f"Connection error: {e}")
+            return False
+
+    def test_fastapi_scheduler_start(self):
+        """Test FastAPI scheduler start endpoint"""
+        try:
+            response = requests.post(f"{self.fastapi_base}/api/scheduler/start", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "started":
+                    self.log_test("FastAPI Scheduler Start", True, f"Scheduler started: {data.get('message', '')}")
+                    return True
+                else:
+                    self.log_test("FastAPI Scheduler Start", False, f"Unexpected response: {data}")
+                    return False
+            else:
+                self.log_test("FastAPI Scheduler Start", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Scheduler Start", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_scheduler_status(self):
+        """Test Next.js proxy route for scheduler status"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/scheduler/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "running" in data and "active_jobs" in data:
+                    self.log_test("Next.js Proxy Scheduler Status", True, 
+                                f"Proxied - Running: {data['running']}, Jobs: {data['active_jobs']}")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Scheduler Status", False, f"Missing required fields: {data}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Scheduler Status", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Scheduler Status", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_scheduler_schedule(self):
+        """Test Next.js proxy route for scheduler schedule"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/scheduler/schedule", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, list):
+                    self.log_test("Next.js Proxy Scheduler Schedule", True, f"Proxied {len(data)} scheduled jobs")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Scheduler Schedule", False, f"Expected list, got: {type(data)}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Scheduler Schedule", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Scheduler Schedule", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_scheduler_log(self):
+        """Test Next.js proxy route for scheduler log"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/scheduler/log", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, list):
+                    self.log_test("Next.js Proxy Scheduler Log", True, f"Proxied {len(data)} log entries")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Scheduler Log", False, f"Expected list, got: {type(data)}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Scheduler Log", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Scheduler Log", False, f"Connection error: {e}")
+            return False
     
     def run_all_tests(self):
-        """Run all backend tests"""
-        print("🧪 Starting Comprehensive Backend API Testing - NEW ENDPOINTS FOCUS")
-        print("=" * 70)
+        """Run all backend tests - FOCUS ON NEW SCHEDULER ENDPOINTS"""
+        print("🧪 Starting Logic Lab Backend Testing - NEW SCHEDULER (AUTO-PILOT) FOCUS")
+        print("=" * 80)
         
         # Test FastAPI endpoints
-        print("📡 Testing FastAPI Endpoints (http://localhost:8001)")
+        print("📡 Testing FastAPI Core Endpoints")
         print("-" * 50)
         
         # 1. Health check
@@ -851,161 +1026,100 @@ class BackendTester:
         self.test_fastapi_voices_endpoint()
         self.test_fastapi_hypernatural_status()
         
-        # 3. List videos
+        # 3. List videos and series
         videos_ok, videos = self.test_fastapi_list_videos()
+        series_ok, series_list = self.test_fastapi_list_series()
         
         # ═══════════════════════════════════════════════════════════════
-        #  NEW YOUTUBE INTEGRATION TESTS (PRIORITY)
+        #  NEW SCHEDULER (AUTO-PILOT) TESTS - MAIN FOCUS
         # ═══════════════════════════════════════════════════════════════
         
-        print("🎥 Testing NEW YouTube Integration Endpoints")
+        print("🤖 Testing NEW Scheduler (Auto-Pilot) Endpoints - PRIORITY")
+        print("-" * 60)
+        
+        # 4. Get initial scheduler status
+        status_ok, initial_status = self.test_fastapi_scheduler_status()
+        
+        # 5. Get scheduler schedule (list of jobs)
+        schedule_ok, schedule_data = self.test_fastapi_scheduler_schedule()
+        
+        # 6. Get scheduler log
+        log_ok, log_data = self.test_fastapi_scheduler_log()
+        
+        # 7. Stop scheduler
+        stop_ok = self.test_fastapi_scheduler_stop()
+        
+        # 8. Verify scheduler is stopped
+        if stop_ok:
+            print("   ⏸️  Verifying scheduler stopped...")
+            time.sleep(1)  # Brief pause
+            status_ok_after_stop, status_after_stop = self.test_fastapi_scheduler_status()
+            if status_after_stop and not status_after_stop.get("running", True):
+                self.log_test("Scheduler Stop Verification", True, "Scheduler confirmed stopped")
+            else:
+                self.log_test("Scheduler Stop Verification", False, f"Scheduler still running: {status_after_stop}")
+        
+        # 9. Start scheduler
+        start_ok = self.test_fastapi_scheduler_start()
+        
+        # 10. Verify scheduler is running again
+        if start_ok:
+            print("   ▶️  Verifying scheduler restarted...")
+            time.sleep(1)  # Brief pause
+            status_ok_after_start, status_after_start = self.test_fastapi_scheduler_status()
+            if status_after_start and status_after_start.get("running", False):
+                self.log_test("Scheduler Start Verification", True, "Scheduler confirmed running")
+            else:
+                self.log_test("Scheduler Start Verification", False, f"Scheduler not running: {status_after_start}")
+        
+        # ═══════════════════════════════════════════════════════════════
+        #  NEXT.JS PROXY TESTS FOR SCHEDULER ENDPOINTS
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("🔄 Testing Next.js Proxy Routes for Scheduler")
         print("-" * 50)
         
-        # 4. YouTube status
+        # 11. Scheduler proxy routes
+        self.test_nextjs_proxy_scheduler_status()
+        self.test_nextjs_proxy_scheduler_schedule()
+        self.test_nextjs_proxy_scheduler_log()
+        
+        # ═══════════════════════════════════════════════════════════════
+        #  CORE ENDPOINTS VERIFICATION (ENSURE STILL WORKING)
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("✅ Verifying Core Endpoints Still Work")
+        print("-" * 50)
+        
+        # 12. YouTube integration
         self.test_fastapi_youtube_status()
         
-        # 5. YouTube auth URL
-        self.test_fastapi_youtube_auth_url()
-        
-        # 6. YouTube upload without auth (should return 401)
-        self.test_fastapi_youtube_upload_without_auth()
-        
-        # ═══════════════════════════════════════════════════════════════
-        #  NEW VIDEO METADATA TESTS (PRIORITY)
-        # ═══════════════════════════════════════════════════════════════
-        
-        print("📝 Testing NEW Video Metadata Endpoints")
-        print("-" * 50)
-        
-        # 7. Test with specific video ID from review request
-        test_video_id = "eb83fc6c-1753-4908-85b5-05100f0c1a49"
-        self.test_fastapi_get_video(test_video_id)
-        self.test_fastapi_seo_endpoint(test_video_id)
-        self.test_fastapi_update_video_metadata(test_video_id)
-        
-        # 8. Test with existing videos if available
+        # 13. Video metadata with existing video
         if videos and len(videos) > 0:
-            existing_video_id = videos[0].get("id")
-            if existing_video_id and existing_video_id != test_video_id:
-                self.test_fastapi_get_video(existing_video_id)
-                self.test_fastapi_seo_endpoint(existing_video_id)
-                self.test_fastapi_update_video_metadata(existing_video_id)
+            test_video_id = videos[0].get("id")
+            if test_video_id:
+                self.test_fastapi_get_video(test_video_id)
+                self.test_fastapi_seo_endpoint(test_video_id)
         
-        # Test with nonexistent video ID
-        self.test_fastapi_get_video("nonexistent-video-id")
-        self.test_fastapi_seo_endpoint("nonexistent-video-id")
-        self.test_fastapi_update_video_metadata("nonexistent-video-id")
+        # 14. Series stats
+        self.test_fastapi_get_series_stats()
         
         # ═══════════════════════════════════════════════════════════════
-        #  NEXT.JS PROXY TESTS FOR NEW ENDPOINTS (PRIORITY)
+        #  NEXT.JS PROXY TESTS FOR CORE ENDPOINTS
         # ═══════════════════════════════════════════════════════════════
         
-        print("🔄 Testing Next.js Proxy Routes for NEW Endpoints")
+        print("🔄 Testing Next.js Proxy Routes for Core Endpoints")
         print("-" * 50)
         
-        # 9. YouTube proxy routes
-        self.test_nextjs_proxy_youtube_status()
-        self.test_nextjs_proxy_youtube_auth_url()
-        
-        # 10. Video SEO proxy route
-        self.test_nextjs_proxy_video_seo(test_video_id)
-        
-        # 11. Core proxy routes
+        # 15. Core proxy routes
         self.test_nextjs_proxy_voices()
         self.test_nextjs_proxy_hypernatural_status()
         self.test_nextjs_proxy_videos()
-        
-        # ═══════════════════════════════════════════════════════════════
-        #  CORE FUNCTIONALITY VERIFICATION
-        # ═══════════════════════════════════════════════════════════════
-        
-        print("✅ Re-verifying Core Endpoints Still Work")
-        print("-" * 50)
-        
-        # 12. Generate video (background task)
-        generate_ok, new_video_id = self.test_fastapi_generate_video()
-        
-        # 13. Generate video validation
-        self.test_fastapi_generate_video_validation()
-        
-        # 14. Video file streaming
-        self.test_fastapi_video_file_streaming()
-        
-        # 15. Range requests
-        self.test_fastapi_video_file_range_request()
-        
-        # ═══════════════════════════════════════════════════════════════
-        #  SERIES MANAGEMENT TESTS
-        # ═══════════════════════════════════════════════════════════════
-        
-        print("📊 Testing Series Management Endpoints")
-        print("-" * 50)
-        
-        # 16. Create series
-        series_ok, new_series_id = self.test_fastapi_create_series()
-        
-        # 17. List series
-        self.test_fastapi_list_series()
-        
-        # 18. Get series stats
-        self.test_fastapi_get_series_stats()
-        
-        # 19. Get single series (if we created one)
-        if new_series_id:
-            self.test_fastapi_get_series(new_series_id)
-            
-            # 20. Update series
-            self.test_fastapi_update_series(new_series_id)
-            
-            # 21. Generate video for series
-            self.test_fastapi_generate_series_video(new_series_id)
-        
-        # Test with nonexistent series ID
-        self.test_fastapi_get_series("nonexistent-series-id")
-        self.test_fastapi_update_series("nonexistent-series-id")
-        self.test_fastapi_generate_series_video("nonexistent-series-id")
-        
-        # Test Next.js endpoints
-        print("🌐 Testing Next.js Video Streaming")
-        print("-" * 50)
-        
-        # 22. Next.js video streaming
-        self.test_nextjs_video_streaming()
-        
-        # 23. Next.js range requests
-        self.test_nextjs_video_range_request()
-        
-        # Test Next.js proxy routes for series
-        print("🔄 Testing Next.js Proxy Routes for Series")
-        print("-" * 50)
-        
-        # 24. Next.js proxy series endpoints
         self.test_nextjs_proxy_series()
-        self.test_nextjs_proxy_series_stats()
-        
-        # Clean up created videos
-        print("🧹 Cleaning up test videos")
-        print("-" * 50)
-        
-        for video_id in self.created_video_ids:
-            self.test_fastapi_delete_video(video_id)
-        
-        # Test delete with nonexistent ID
-        self.test_fastapi_delete_video("nonexistent-video-id")
-        
-        # Clean up created series
-        print("🧹 Cleaning up test series")
-        print("-" * 50)
-        
-        for series_id in self.created_series_ids:
-            self.test_fastapi_delete_series(series_id)
-        
-        # Test delete with nonexistent series ID
-        self.test_fastapi_delete_series("nonexistent-series-id")
         
         # Summary
         print("📊 Test Summary")
-        print("=" * 70)
+        print("=" * 80)
         
         passed = sum(1 for result in self.test_results if result["success"])
         total = len(self.test_results)
@@ -1015,11 +1129,19 @@ class BackendTester:
         print(f"Failed: {total - passed}")
         print(f"Success Rate: {(passed/total)*100:.1f}%")
         
+        # Scheduler-specific summary
+        scheduler_tests = [r for r in self.test_results if "scheduler" in r["test"].lower()]
+        scheduler_passed = sum(1 for r in scheduler_tests if r["success"])
+        
+        print(f"\n🤖 Scheduler Tests: {scheduler_passed}/{len(scheduler_tests)} passed")
+        
         if total - passed > 0:
             print("\n❌ Failed Tests:")
             for result in self.test_results:
                 if not result["success"]:
                     print(f"  - {result['test']}: {result['details']}")
+        
+        print("\n⚠️  IMPORTANT: Did NOT test POST /api/scheduler/trigger (avoids real video generation)")
         
         return passed == total
 

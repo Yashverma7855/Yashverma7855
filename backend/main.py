@@ -33,6 +33,7 @@ from services.video_orchestrator import video_orchestrator
 from services.sarvam_client import sarvam_client, SARVAM_VOICES
 from services.hypernatural_client import hypernatural_client
 from services.youtube_service import youtube_service
+from services.scheduler_service import scheduler_service
 
 # ── Pydantic Models ──
 
@@ -475,6 +476,46 @@ async def update_video_metadata(video_id: str, request: VideoMetadataUpdate):
 
 
 # ════════════════════════════════════════════════════════════
+#  SCHEDULER (AUTO-PILOT)
+# ════════════════════════════════════════════════════════════
+
+@app.get("/api/scheduler/status")
+async def scheduler_status():
+    """Get scheduler status and active jobs."""
+    return scheduler_service.get_status()
+
+@app.get("/api/scheduler/schedule")
+async def scheduler_schedule():
+    """Get all scheduled jobs with next run times."""
+    return scheduler_service.get_schedule()
+
+@app.get("/api/scheduler/log")
+async def scheduler_log(limit: int = 20):
+    """Get recent scheduler activity log."""
+    return scheduler_service.get_log(limit)
+
+@app.post("/api/scheduler/start")
+async def scheduler_start():
+    """Start the auto-pilot scheduler."""
+    await scheduler_service.start()
+    return {"status": "started", "message": "Auto-pilot scheduler activated"}
+
+@app.post("/api/scheduler/stop")
+async def scheduler_stop():
+    """Stop the auto-pilot scheduler."""
+    await scheduler_service.stop()
+    return {"status": "stopped", "message": "Auto-pilot scheduler deactivated"}
+
+@app.post("/api/scheduler/trigger/{series_id}")
+async def scheduler_trigger(series_id: str):
+    """Manually trigger generation for a series now."""
+    ok = await scheduler_service.trigger_now(series_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Series not found")
+    return {"status": "triggered", "message": f"Generation started for series {series_id}"}
+
+
+# ════════════════════════════════════════════════════════════
 #  TOPIC SUGGESTIONS
 # ════════════════════════════════════════════════════════════
 
@@ -515,6 +556,12 @@ async def startup():
     logger.info(f"  Hypernatural: {'✅ Connected' if hn_ok else '❌ Failed'}")
     logger.info("  Sarvam AI: ✅ Ready (bulbul:v3)")
     logger.info(f"  Series: {len(series_manager.series)} loaded")
+    # Start scheduler
+    try:
+        await scheduler_service.start()
+        logger.info("  Scheduler: ✅ Auto-pilot active")
+    except Exception as e:
+        logger.warning(f"  Scheduler: ⚠️ {e}")
     logger.info("🚀 Logic Lab API ready!")
 
 

@@ -268,3 +268,51 @@ SEO RULES:
             return grouped[:max_segments]
         
         return captions[:max_segments]
+
+
+
+async def generate_topic_for_series(topic_niche: str, master_prompt: str, series_name: str) -> str:
+    """Generate a unique topic for auto-pilot using Gemini.
+    Uses the series' master prompt and niche to ensure consistency."""
+    try:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            return ""
+
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel("gemini-2.5-flash")
+
+        prompt = f"""You are a creative YouTube Shorts topic generator for the series "{series_name}".
+
+Series Niche: {topic_niche}
+{f'Series Personality/Prompt: {master_prompt}' if master_prompt else ''}
+
+Generate ONE unique, attention-grabbing video topic for a 60-second Hindi YouTube Short.
+
+Requirements:
+- Must be within the "{topic_niche}" niche
+- Must be something that would make viewers curious
+- Must be factual and interesting
+- Keep it concise (5-10 words max)
+- Do NOT include quotes or formatting
+- Just output the topic text, nothing else
+
+Example topics:
+- "समोसे का असली इतिहास"
+- "Black Holes कैसे बनते हैं?"
+- "Taj Mahal का छुपा रहस्य"
+
+Generate ONE topic now:"""
+
+        response = await asyncio.to_thread(
+            model.generate_content, prompt
+        )
+
+        topic = response.text.strip().strip('"\'').strip()
+        if topic:
+            logger.info(f"🎯 Auto-topic for '{series_name}': {topic}")
+            return topic
+    except Exception as e:
+        logger.warning(f"Topic generation failed: {e}")
+
+    return ""
