@@ -302,7 +302,7 @@ class BackendTester:
             
             if response.status_code == 200:
                 data = response.json()
-                if "viral_title" in data or "topic" in data:
+                if "title" in data and "description" in data and "tags" in data:
                     self.log_test("FastAPI SEO Endpoint", True, f"Retrieved SEO data for video: {video_id}")
                     return True
                 else:
@@ -318,6 +318,294 @@ class BackendTester:
         except Exception as e:
             self.log_test("FastAPI SEO Endpoint", False, f"Connection error: {e}")
             return False
+
+    def test_fastapi_update_video_metadata(self, video_id: str):
+        """Test FastAPI update video metadata endpoint"""
+        try:
+            payload = {
+                "title": "Test Title",
+                "description": "Test description",
+                "tags": "shorts,hindi,test"
+            }
+            response = requests.patch(
+                f"{self.fastapi_base}/api/videos/{video_id}/metadata", 
+                json=payload, 
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("video_id") == video_id and data.get("status") == "metadata_updated":
+                    self.log_test("FastAPI Update Video Metadata", True, f"Updated metadata for video: {video_id}")
+                    return True
+                else:
+                    self.log_test("FastAPI Update Video Metadata", False, f"Unexpected response: {data}")
+                    return False
+            elif response.status_code == 404:
+                self.log_test("FastAPI Update Video Metadata (404)", True, "Correctly returned 404 for nonexistent video")
+                return True
+            else:
+                self.log_test("FastAPI Update Video Metadata", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Update Video Metadata", False, f"Connection error: {e}")
+            return False
+
+    # ═══════════════════════════════════════════════════════════════
+    #  YOUTUBE INTEGRATION TESTS
+    # ═══════════════════════════════════════════════════════════════
+    
+    def test_fastapi_youtube_status(self):
+        """Test FastAPI YouTube status endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/youtube/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "authenticated" in data and "token_exists" in data and "client_secrets_exists" in data:
+                    self.log_test("FastAPI YouTube Status", True, f"Status: {data}")
+                    return True, data
+                else:
+                    self.log_test("FastAPI YouTube Status", False, f"Missing status fields: {data}")
+                    return False, None
+            else:
+                self.log_test("FastAPI YouTube Status", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI YouTube Status", False, f"Connection error: {e}")
+            return False, None
+
+    def test_fastapi_youtube_auth_url(self):
+        """Test FastAPI YouTube auth URL endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/youtube/auth-url", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "auth_url" in data and "accounts.google.com" in data["auth_url"]:
+                    self.log_test("FastAPI YouTube Auth URL", True, f"Generated auth URL: {data['auth_url'][:50]}...")
+                    return True, data["auth_url"]
+                else:
+                    self.log_test("FastAPI YouTube Auth URL", False, f"Invalid auth URL: {data}")
+                    return False, None
+            else:
+                self.log_test("FastAPI YouTube Auth URL", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("FastAPI YouTube Auth URL", False, f"Connection error: {e}")
+            return False, None
+
+    def test_fastapi_youtube_upload_without_auth(self):
+        """Test FastAPI YouTube upload without authentication (should return 401)"""
+        try:
+            payload = {
+                "video_id": "test-video-id",
+                "title": "Test Video",
+                "description": "Test description",
+                "tags": "test,shorts",
+                "privacy": "unlisted"
+            }
+            response = requests.post(
+                f"{self.fastapi_base}/api/youtube/upload", 
+                json=payload, 
+                timeout=10
+            )
+            
+            if response.status_code == 401:
+                data = response.json()
+                if "Not authenticated with YouTube" in data.get("detail", ""):
+                    self.log_test("FastAPI YouTube Upload (No Auth)", True, "Correctly returned 401 - Not authenticated")
+                    return True
+                else:
+                    self.log_test("FastAPI YouTube Upload (No Auth)", False, f"Wrong error message: {data}")
+                    return False
+            else:
+                self.log_test("FastAPI YouTube Upload (No Auth)", False, f"Expected 401, got {response.status_code}")
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI YouTube Upload (No Auth)", False, f"Connection error: {e}")
+            return False
+
+    def test_fastapi_voices_endpoint(self):
+        """Test FastAPI voices endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/voices", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "voices" in data and isinstance(data["voices"], dict):
+                    voice_count = len(data["voices"])
+                    self.log_test("FastAPI Voices", True, f"Found {voice_count} voices")
+                    return True
+                else:
+                    self.log_test("FastAPI Voices", False, f"Invalid voices response: {data}")
+                    return False
+            else:
+                self.log_test("FastAPI Voices", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Voices", False, f"Connection error: {e}")
+            return False
+
+    def test_fastapi_hypernatural_status(self):
+        """Test FastAPI Hypernatural status endpoint"""
+        try:
+            response = requests.get(f"{self.fastapi_base}/api/hypernatural/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "connected" in data:
+                    self.log_test("FastAPI Hypernatural Status", True, f"Connected: {data['connected']}")
+                    return True
+                else:
+                    self.log_test("FastAPI Hypernatural Status", False, f"Missing connected field: {data}")
+                    return False
+            else:
+                self.log_test("FastAPI Hypernatural Status", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("FastAPI Hypernatural Status", False, f"Connection error: {e}")
+            return False
+
+    # ═══════════════════════════════════════════════════════════════
+    #  NEXT.JS PROXY TESTS FOR NEW ENDPOINTS
+    # ═══════════════════════════════════════════════════════════════
+    
+    def test_nextjs_proxy_youtube_status(self):
+        """Test Next.js proxy route for YouTube status"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/youtube/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "authenticated" in data:
+                    self.log_test("Next.js Proxy YouTube Status", True, f"Proxied status: {data}")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy YouTube Status", False, f"Missing status fields: {data}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy YouTube Status", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy YouTube Status", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_youtube_auth_url(self):
+        """Test Next.js proxy route for YouTube auth URL"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/youtube/auth-url", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "auth_url" in data and "accounts.google.com" in data["auth_url"]:
+                    self.log_test("Next.js Proxy YouTube Auth URL", True, f"Proxied auth URL: {data['auth_url'][:50]}...")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy YouTube Auth URL", False, f"Invalid auth URL: {data}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy YouTube Auth URL", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy YouTube Auth URL", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_video_seo(self, video_id: str):
+        """Test Next.js proxy route for video SEO"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/videos/{video_id}/seo", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "title" in data and "description" in data and "tags" in data:
+                    self.log_test("Next.js Proxy Video SEO", True, f"Proxied SEO data for video: {video_id}")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Video SEO", False, f"Missing SEO fields: {data}")
+                    return False
+            elif response.status_code == 404:
+                self.log_test("Next.js Proxy Video SEO (404)", True, "Correctly returned 404 for nonexistent video")
+                return True
+            else:
+                self.log_test("Next.js Proxy Video SEO", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Video SEO", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_voices(self):
+        """Test Next.js proxy route for voices"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/voices", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "voices" in data and isinstance(data["voices"], dict):
+                    voice_count = len(data["voices"])
+                    self.log_test("Next.js Proxy Voices", True, f"Proxied {voice_count} voices")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Voices", False, f"Invalid voices response: {data}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Voices", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Voices", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_hypernatural_status(self):
+        """Test Next.js proxy route for Hypernatural status"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/hypernatural/status", timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "connected" in data:
+                    self.log_test("Next.js Proxy Hypernatural Status", True, f"Proxied connected: {data['connected']}")
+                    return True
+                else:
+                    self.log_test("Next.js Proxy Hypernatural Status", False, f"Missing connected field: {data}")
+                    return False
+            else:
+                self.log_test("Next.js Proxy Hypernatural Status", False, f"HTTP {response.status_code}", response.text)
+                return False
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Hypernatural Status", False, f"Connection error: {e}")
+            return False
+
+    def test_nextjs_proxy_videos(self):
+        """Test Next.js proxy route for videos list"""
+        try:
+            response = requests.get(f"{self.external_base}/api/backend/videos", timeout=10)
+            
+            if response.status_code == 200:
+                videos = response.json()
+                if isinstance(videos, list):
+                    self.log_test("Next.js Proxy Videos", True, f"Proxied {len(videos)} videos")
+                    return True, videos
+                else:
+                    self.log_test("Next.js Proxy Videos", False, f"Expected list, got: {type(videos)}")
+                    return False, None
+            else:
+                self.log_test("Next.js Proxy Videos", False, f"HTTP {response.status_code}", response.text)
+                return False, None
+                
+        except Exception as e:
+            self.log_test("Next.js Proxy Videos", False, f"Connection error: {e}")
+            return False, None
     
     # ═══════════════════════════════════════════════════════════════
     #  SERIES MANAGEMENT TESTS
@@ -549,40 +837,101 @@ class BackendTester:
     
     def run_all_tests(self):
         """Run all backend tests"""
-        print("🧪 Starting Comprehensive Backend API Testing")
-        print("=" * 60)
+        print("🧪 Starting Comprehensive Backend API Testing - NEW ENDPOINTS FOCUS")
+        print("=" * 70)
         
         # Test FastAPI endpoints
         print("📡 Testing FastAPI Endpoints (http://localhost:8001)")
-        print("-" * 40)
+        print("-" * 50)
         
         # 1. Health check
         health_ok = self.test_fastapi_health()
         
-        # 2. List videos
+        # 2. Core endpoints (voices, hypernatural status)
+        self.test_fastapi_voices_endpoint()
+        self.test_fastapi_hypernatural_status()
+        
+        # 3. List videos
         videos_ok, videos = self.test_fastapi_list_videos()
         
-        # 3. Get video (use existing video if available)
+        # ═══════════════════════════════════════════════════════════════
+        #  NEW YOUTUBE INTEGRATION TESTS (PRIORITY)
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("🎥 Testing NEW YouTube Integration Endpoints")
+        print("-" * 50)
+        
+        # 4. YouTube status
+        self.test_fastapi_youtube_status()
+        
+        # 5. YouTube auth URL
+        self.test_fastapi_youtube_auth_url()
+        
+        # 6. YouTube upload without auth (should return 401)
+        self.test_fastapi_youtube_upload_without_auth()
+        
+        # ═══════════════════════════════════════════════════════════════
+        #  NEW VIDEO METADATA TESTS (PRIORITY)
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("📝 Testing NEW Video Metadata Endpoints")
+        print("-" * 50)
+        
+        # 7. Test with specific video ID from review request
+        test_video_id = "eb83fc6c-1753-4908-85b5-05100f0c1a49"
+        self.test_fastapi_get_video(test_video_id)
+        self.test_fastapi_seo_endpoint(test_video_id)
+        self.test_fastapi_update_video_metadata(test_video_id)
+        
+        # 8. Test with existing videos if available
         if videos and len(videos) > 0:
-            test_video_id = videos[0].get("id")
-            if test_video_id:
-                self.test_fastapi_get_video(test_video_id)
-                self.test_fastapi_seo_endpoint(test_video_id)
+            existing_video_id = videos[0].get("id")
+            if existing_video_id and existing_video_id != test_video_id:
+                self.test_fastapi_get_video(existing_video_id)
+                self.test_fastapi_seo_endpoint(existing_video_id)
+                self.test_fastapi_update_video_metadata(existing_video_id)
         
         # Test with nonexistent video ID
         self.test_fastapi_get_video("nonexistent-video-id")
         self.test_fastapi_seo_endpoint("nonexistent-video-id")
+        self.test_fastapi_update_video_metadata("nonexistent-video-id")
         
-        # 4. Generate video
+        # ═══════════════════════════════════════════════════════════════
+        #  NEXT.JS PROXY TESTS FOR NEW ENDPOINTS (PRIORITY)
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("🔄 Testing Next.js Proxy Routes for NEW Endpoints")
+        print("-" * 50)
+        
+        # 9. YouTube proxy routes
+        self.test_nextjs_proxy_youtube_status()
+        self.test_nextjs_proxy_youtube_auth_url()
+        
+        # 10. Video SEO proxy route
+        self.test_nextjs_proxy_video_seo(test_video_id)
+        
+        # 11. Core proxy routes
+        self.test_nextjs_proxy_voices()
+        self.test_nextjs_proxy_hypernatural_status()
+        self.test_nextjs_proxy_videos()
+        
+        # ═══════════════════════════════════════════════════════════════
+        #  CORE FUNCTIONALITY VERIFICATION
+        # ═══════════════════════════════════════════════════════════════
+        
+        print("✅ Re-verifying Core Endpoints Still Work")
+        print("-" * 50)
+        
+        # 12. Generate video (background task)
         generate_ok, new_video_id = self.test_fastapi_generate_video()
         
-        # 5. Generate video validation
+        # 13. Generate video validation
         self.test_fastapi_generate_video_validation()
         
-        # 6. Video file streaming
+        # 14. Video file streaming
         self.test_fastapi_video_file_streaming()
         
-        # 7. Range requests
+        # 15. Range requests
         self.test_fastapi_video_file_range_request()
         
         # ═══════════════════════════════════════════════════════════════
@@ -590,25 +939,25 @@ class BackendTester:
         # ═══════════════════════════════════════════════════════════════
         
         print("📊 Testing Series Management Endpoints")
-        print("-" * 40)
+        print("-" * 50)
         
-        # 8. Create series
+        # 16. Create series
         series_ok, new_series_id = self.test_fastapi_create_series()
         
-        # 9. List series
+        # 17. List series
         self.test_fastapi_list_series()
         
-        # 10. Get series stats
+        # 18. Get series stats
         self.test_fastapi_get_series_stats()
         
-        # 11. Get single series (if we created one)
+        # 19. Get single series (if we created one)
         if new_series_id:
             self.test_fastapi_get_series(new_series_id)
             
-            # 12. Update series
+            # 20. Update series
             self.test_fastapi_update_series(new_series_id)
             
-            # 13. Generate video for series
+            # 21. Generate video for series
             self.test_fastapi_generate_series_video(new_series_id)
         
         # Test with nonexistent series ID
@@ -617,26 +966,26 @@ class BackendTester:
         self.test_fastapi_generate_series_video("nonexistent-series-id")
         
         # Test Next.js endpoints
-        print("🌐 Testing Next.js Video Streaming (http://localhost:3000)")
-        print("-" * 40)
+        print("🌐 Testing Next.js Video Streaming")
+        print("-" * 50)
         
-        # 14. Next.js video streaming
+        # 22. Next.js video streaming
         self.test_nextjs_video_streaming()
         
-        # 15. Next.js range requests
+        # 23. Next.js range requests
         self.test_nextjs_video_range_request()
         
         # Test Next.js proxy routes for series
         print("🔄 Testing Next.js Proxy Routes for Series")
-        print("-" * 40)
+        print("-" * 50)
         
-        # 16. Next.js proxy series endpoints
+        # 24. Next.js proxy series endpoints
         self.test_nextjs_proxy_series()
         self.test_nextjs_proxy_series_stats()
         
         # Clean up created videos
         print("🧹 Cleaning up test videos")
-        print("-" * 40)
+        print("-" * 50)
         
         for video_id in self.created_video_ids:
             self.test_fastapi_delete_video(video_id)
@@ -646,7 +995,7 @@ class BackendTester:
         
         # Clean up created series
         print("🧹 Cleaning up test series")
-        print("-" * 40)
+        print("-" * 50)
         
         for series_id in self.created_series_ids:
             self.test_fastapi_delete_series(series_id)
@@ -656,7 +1005,7 @@ class BackendTester:
         
         # Summary
         print("📊 Test Summary")
-        print("=" * 60)
+        print("=" * 70)
         
         passed = sum(1 for result in self.test_results if result["success"])
         total = len(self.test_results)

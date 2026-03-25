@@ -1,8 +1,8 @@
 import './globals.css'
 
 export const metadata = {
-  title: 'AutoShorts | YouTube Automation Platform',
-  description: 'AI-powered YouTube Shorts automation — auto-generate, schedule, and publish faceless videos',
+  title: 'Logic Lab | @LogicLabAI — YouTube Automation Powerhouse',
+  description: 'AI-powered YouTube Shorts automation — generate, review, and publish cinematic Hindi videos',
 }
 
 export default function RootLayout({ children }) {

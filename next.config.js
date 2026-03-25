@@ -88,6 +88,28 @@ const nextConfig = {
         source: '/api/backend/hypernatural/status',
         destination: 'http://localhost:8001/api/hypernatural/status',
       },
+      // YouTube integration
+      {
+        source: '/api/backend/youtube/status',
+        destination: 'http://localhost:8001/api/youtube/status',
+      },
+      {
+        source: '/api/backend/youtube/auth-url',
+        destination: 'http://localhost:8001/api/youtube/auth-url',
+      },
+      {
+        source: '/api/backend/youtube/callback',
+        destination: 'http://localhost:8001/api/youtube/callback',
+      },
+      {
+        source: '/api/backend/youtube/upload',
+        destination: 'http://localhost:8001/api/youtube/upload',
+      },
+      // Video metadata
+      {
+        source: '/api/backend/videos/:id/metadata',
+        destination: 'http://localhost:8001/api/videos/:id/metadata',
+      },
     ];
   },
   async headers() {

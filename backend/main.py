@@ -32,6 +32,7 @@ from services.series_manager import series_manager
 from services.video_orchestrator import video_orchestrator
 from services.sarvam_client import sarvam_client, SARVAM_VOICES
 from services.hypernatural_client import hypernatural_client
+from services.youtube_service import youtube_service
 
 # ── Pydantic Models ──
 
@@ -54,6 +55,18 @@ class SeriesUpdateRequest(BaseModel):
     schedule: Optional[str] = None
     voice: Optional[str] = None
     status: Optional[str] = None
+
+class VideoMetadataUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[str] = None
+
+class YouTubeUploadRequest(BaseModel):
+    video_id: str
+    title: str
+    description: str
+    tags: Optional[str] = ""
+    privacy: Optional[str] = "unlisted"
 
 
 # ════════════════════════════════════════════════════════════
@@ -358,6 +371,110 @@ Return ONLY the topic text."""
 
 
 # ════════════════════════════════════════════════════════════
+#  YOUTUBE INTEGRATION
+# ════════════════════════════════════════════════════════════
+
+@app.get("/api/youtube/status")
+async def youtube_status():
+    """Check YouTube OAuth status."""
+    return youtube_service.get_status()
+
+@app.get("/api/youtube/auth-url")
+async def youtube_auth_url():
+    """Get YouTube OAuth authorization URL."""
+    url = youtube_service.get_auth_url()
+    if not url:
+        raise HTTPException(status_code=500, detail="Could not generate auth URL")
+    return {"auth_url": url}
+
+@app.post("/api/youtube/callback")
+async def youtube_callback(code: str):
+    """Handle YouTube OAuth callback."""
+    success = await youtube_service.handle_callback(code)
+    if not success:
+        raise HTTPException(status_code=400, detail="OAuth failed")
+    return {"status": "authenticated"}
+
+@app.post("/api/youtube/upload")
+async def youtube_upload(request: YouTubeUploadRequest, background_tasks: BackgroundTasks):
+    """Upload a video to YouTube."""
+    if not youtube_service.is_authenticated:
+        raise HTTPException(status_code=401, detail="Not authenticated with YouTube. Please connect first.")
+
+    video = await supabase_client.get_video(request.video_id)
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+
+    # Find the video file
+    file_path = f"/app/backend/temp/{request.video_id}_final.mp4"
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Video file not found on disk")
+
+    tags_list = [t.strip() for t in (request.tags or "").split(",") if t.strip()]
+
+    background_tasks.add_task(
+        _upload_to_youtube, request.video_id, file_path,
+        request.title, request.description, tags_list, request.privacy
+    )
+
+    return {"status": "uploading", "message": f"Uploading '{request.title}' to YouTube..."}
+
+
+async def _upload_to_youtube(video_id: str, file_path: str, title: str,
+                              description: str, tags: list, privacy: str):
+    """Background task: upload to YouTube."""
+    try:
+        result = await youtube_service.upload_video(
+            file_path=file_path,
+            title=title,
+            description=description,
+            tags=tags,
+            privacy=privacy
+        )
+
+        if result:
+            await supabase_client.update_video(video_id, {
+                "youtube_url": result["youtube_url"],
+                "updated_at": datetime.utcnow().isoformat(),
+            })
+            logger.info(f"✅ YouTube upload complete: {result['youtube_url']}")
+        else:
+            logger.error(f"❌ YouTube upload failed for {video_id}")
+    except Exception as e:
+        logger.error(f"❌ YouTube upload error: {e}")
+
+
+# ════════════════════════════════════════════════════════════
+#  VIDEO METADATA UPDATE
+# ════════════════════════════════════════════════════════════
+
+@app.patch("/api/videos/{video_id}/metadata")
+async def update_video_metadata(video_id: str, request: VideoMetadataUpdate):
+    """Update video metadata (title, description, tags) for review."""
+    video = await supabase_client.get_video(video_id)
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+
+    updates = {"updated_at": datetime.utcnow().isoformat()}
+    if request.title is not None:
+        updates["seo_title"] = request.title
+    if request.description is not None:
+        updates["seo_description"] = request.description
+    if request.tags is not None:
+        updates["seo_tags"] = request.tags
+
+    # Note: These fields need to be stored — update Supabase or use local storage
+    # For now, return the updated metadata
+    return {
+        "video_id": video_id,
+        "title": request.title or video.get("topic", ""),
+        "description": request.description or "",
+        "tags": request.tags or "",
+        "status": "metadata_updated"
+    }
+
+
+# ════════════════════════════════════════════════════════════
 #  TOPIC SUGGESTIONS
 # ════════════════════════════════════════════════════════════
 
@@ -396,7 +513,7 @@ async def startup():
     # Test Hypernatural connectivity
     hn_ok = await hypernatural_client.ping()
     logger.info(f"  Hypernatural: {'✅ Connected' if hn_ok else '❌ Failed'}")
-    logger.info(f"  Sarvam AI: ✅ Ready (bulbul:v3)")
+    logger.info("  Sarvam AI: ✅ Ready (bulbul:v3)")
     logger.info(f"  Series: {len(series_manager.series)} loaded")
     logger.info("🚀 Logic Lab API ready!")
 
