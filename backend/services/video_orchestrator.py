@@ -202,57 +202,82 @@ Use cinematic transitions between scenes. Portrait 9:16 format for YouTube Short
 
     async def _swap_audio(self, video_path: str, voice_path: str,
                            output_path: str, video_id: str) -> bool:
-        """Strip Hypernatural audio, replace with Sarvam voice + auto-ducking BGM."""
+        """Strip Hypernatural audio, replace with Sarvam voice + auto-ducking BGM.
+        Uses ffmpeg directly for reliability."""
+        import subprocess
         try:
-            from moviepy import VideoFileClip, AudioFileClip, CompositeAudioClip
             from services.music_generator import generate_ambient_track
 
-            # Load video (strip existing audio)
-            video = VideoFileClip(video_path)
-            video_dur = video.duration
+            # Get video duration via ffprobe
+            video_dur = self._get_mp4_duration(video_path)
+            voice_dur = self._get_wav_duration(voice_path)
             logger.info(f"  🎬 HN video: {video_dur:.1f}s")
-
-            # Load voice
-            voice = AudioFileClip(voice_path)
-            voice_dur = voice.duration
             logger.info(f"  🎤 Voice: {voice_dur:.1f}s")
 
-            # Target duration = voice duration (we'll trim video to match)
             target_dur = min(voice_dur, video_dur, 62.0)
+            logger.info(f"  🎯 Target duration: {target_dur:.1f}s")
 
-            if video_dur > target_dur:
-                video = video.subclipped(0, target_dur)
-            if voice_dur > target_dur:
-                voice = voice.subclipped(0, target_dur)
-
-            # Generate BGM with auto-ducking
+            # Generate BGM
             bgm_path = os.path.join(TEMP_DIR, f"{video_id}_bgm.wav")
             generate_ambient_track(target_dur, style="lofi", output_path=bgm_path)
-            bgm = AudioFileClip(bgm_path)
-            if bgm.duration > target_dur:
-                bgm = bgm.subclipped(0, target_dur)
+            logger.info(f"  🎵 BGM generated: {bgm_path}")
 
-            # Auto-duck BGM based on voice activity
-            ducked_bgm = self._apply_auto_duck(bgm, voice, voice_path, target_dur)
+            # Apply auto-ducking to BGM using numpy
+            ducked_bgm_path = os.path.join(TEMP_DIR, f"{video_id}_bgm_ducked.wav")
+            self._apply_auto_duck_numpy(voice_path, bgm_path, ducked_bgm_path, target_dur)
+            logger.info(f"  🔊 Auto-ducked BGM ready")
 
-            # Mix voice + ducked BGM
-            mixed = CompositeAudioClip([voice, ducked_bgm])
+            # Mix voice + ducked BGM into single audio using ffmpeg
+            mixed_audio_path = os.path.join(TEMP_DIR, f"{video_id}_mixed.wav")
+            mix_cmd = [
+                'ffmpeg', '-y',
+                '-i', voice_path,
+                '-i', ducked_bgm_path,
+                '-filter_complex', f'[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=2[aout]',
+                '-map', '[aout]',
+                '-t', str(target_dur),
+                mixed_audio_path
+            ]
+            result = subprocess.run(mix_cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                logger.warning(f"⚠️ Audio mix warning: {result.stderr[-200:]}")
+                # Fallback: use voice only
+                mixed_audio_path = voice_path
+            logger.info(f"  🎧 Mixed audio ready")
 
-            # Replace video audio
-            final = video.with_audio(mixed)
+            # Final merge: video (no original audio) + mixed audio using ffmpeg
+            merge_cmd = [
+                'ffmpeg', '-y',
+                '-i', video_path,
+                '-i', mixed_audio_path,
+                '-t', str(target_dur),
+                '-map', '0:v',       # Video from input 0
+                '-map', '1:a',       # Audio from input 1 (mixed)
+                '-c:v', 'libx264',
+                '-preset', 'medium',
+                '-crf', '23',
+                '-pix_fmt', 'yuv420p',
+                '-c:a', 'aac',
+                '-b:a', '192k',
+                '-movflags', '+faststart',
+                '-shortest',
+                output_path
+            ]
+            result = subprocess.run(merge_cmd, capture_output=True, text=True, timeout=120)
+            if result.returncode != 0:
+                logger.error(f"❌ ffmpeg merge failed: {result.stderr[-300:]}")
+                return False
 
-            # Export
-            final.write_videofile(
-                output_path, codec='libx264', audio_codec='aac',
-                preset='medium', threads=2, logger=None,
-                ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart',
-                               '-crf', '23']
-            )
+            final_size = os.path.getsize(output_path)
+            logger.info(f"  ✅ Final video: {output_path} ({final_size/1024/1024:.1f}MB)")
 
             # Cleanup temp files
-            for f in [video_path, bgm_path]:
-                try: os.remove(f)
-                except: pass
+            for f in [video_path, bgm_path, ducked_bgm_path, mixed_audio_path]:
+                try:
+                    if f != voice_path:  # Keep voice for reference
+                        os.remove(f)
+                except:
+                    pass
 
             return True
 
@@ -262,74 +287,108 @@ Use cinematic transitions between scenes. Portrait 9:16 format for YouTube Short
             logger.error(traceback.format_exc())
             return False
 
-    def _apply_auto_duck(self, bgm_clip, voice_clip, voice_path: str,
-                          duration: float):
-        """Apply auto-ducking: BGM 10-15% during voice, 40% during silence."""
-        from moviepy.audio.fx import MultiplyVolume
+    def _apply_auto_duck_numpy(self, voice_path: str, bgm_path: str,
+                                output_path: str, target_dur: float):
+        """Apply auto-ducking to BGM based on voice activity using numpy.
+        BGM volume: ~12% during speech, ~35% during silence, with smooth transitions."""
         try:
-            # Analyze voice for speech/silence detection
-            voice_envelope = self._analyze_voice_envelope(voice_path, duration)
+            # Read voice WAV
+            with wave.open(voice_path, 'rb') as wf:
+                v_sr = wf.getframerate()
+                v_sw = wf.getsampwidth()
+                v_ch = wf.getnchannels()
+                v_raw = wf.readframes(wf.getnframes())
 
-            # Create volume function
-            def volume_func(get_frame, t):
-                # Get voice activity at this time
-                idx = min(int(t * 100), len(voice_envelope) - 1)  # 100 samples/sec
-                if idx < 0: idx = 0
-                voice_active = voice_envelope[idx] if idx < len(voice_envelope) else 0
+            if v_sw == 2:
+                voice_samples = np.frombuffer(v_raw, dtype=np.int16).astype(np.float32) / 32768.0
+            else:
+                voice_samples = np.frombuffer(v_raw, dtype=np.uint8).astype(np.float32) / 128.0 - 1.0
 
-                # Smooth ducking: 0.12 when voice active, 0.40 when silent
-                if voice_active > 0.05:
-                    vol = 0.12  # Duck to 12%
-                else:
-                    vol = 0.35  # Rise to 35%
+            if v_ch > 1:
+                voice_samples = voice_samples[::v_ch]  # Take first channel
 
-                frame = get_frame(t)
-                return frame * vol
+            # Read BGM WAV
+            with wave.open(bgm_path, 'rb') as wf:
+                b_sr = wf.getframerate()
+                b_sw = wf.getsampwidth()
+                b_ch = wf.getnchannels()
+                b_raw = wf.readframes(wf.getnframes())
 
-            # Apply volume envelope
-            ducked = bgm_clip.transform(volume_func, keep_duration=True)
-            return ducked
+            if b_sw == 2:
+                bgm_samples = np.frombuffer(b_raw, dtype=np.int16).astype(np.float32) / 32768.0
+            else:
+                bgm_samples = np.frombuffer(b_raw, dtype=np.uint8).astype(np.float32) / 128.0 - 1.0
+
+            if b_ch > 1:
+                bgm_samples = bgm_samples[::b_ch]
+
+            # Resample voice envelope to BGM sample rate if needed
+            target_samples = int(target_dur * b_sr)
+            bgm_samples = bgm_samples[:target_samples]
+
+            # Compute voice RMS envelope at ~50Hz for ducking
+            window = b_sr // 50  # 50 windows per second
+            n_windows = len(bgm_samples) // window
+
+            # Map voice to BGM timeline
+            voice_resampled = np.interp(
+                np.linspace(0, len(voice_samples), len(bgm_samples)),
+                np.arange(len(voice_samples)),
+                np.abs(voice_samples)
+            )
+
+            # Compute smoothed voice activity envelope
+            envelope = np.zeros(len(bgm_samples))
+            for i in range(n_windows):
+                start = i * window
+                end = min(start + window, len(voice_resampled))
+                rms = np.sqrt(np.mean(voice_resampled[start:end] ** 2))
+                envelope[start:end] = rms
+
+            # Smooth the envelope with a moving average (300ms window)
+            smooth_win = int(0.3 * b_sr)
+            if smooth_win > 1:
+                kernel = np.ones(smooth_win) / smooth_win
+                envelope = np.convolve(envelope, kernel, mode='same')
+
+            # Compute volume: 0.12 when voice active, 0.35 when silent
+            threshold = 0.03
+            volume = np.where(envelope > threshold, 0.12, 0.35)
+
+            # Smooth volume transitions (100ms ramp)
+            ramp_win = int(0.1 * b_sr)
+            if ramp_win > 1:
+                kernel = np.ones(ramp_win) / ramp_win
+                volume = np.convolve(volume, kernel, mode='same')
+
+            # Apply volume to BGM
+            ducked = (bgm_samples * volume).astype(np.float32)
+
+            # Clip and convert back to int16
+            ducked = np.clip(ducked, -1.0, 1.0)
+            ducked_int16 = (ducked * 32767).astype(np.int16)
+
+            # Write output WAV
+            with wave.open(output_path, 'wb') as out:
+                out.setnchannels(1)
+                out.setsampwidth(2)
+                out.setframerate(b_sr)
+                out.writeframes(ducked_int16.tobytes())
 
         except Exception as e:
             logger.warning(f"⚠️ Auto-duck failed, using flat volume: {e}")
-            return bgm_clip.with_effects([MultiplyVolume(factor=0.15)])
-
-    def _analyze_voice_envelope(self, voice_path: str, duration: float) -> list:
-        """Analyze voice WAV to detect speech vs silence (100 samples/sec)."""
-        try:
-            with wave.open(voice_path, 'rb') as wf:
+            import shutil
+            # Fallback: just copy BGM with reduced volume
+            with wave.open(bgm_path, 'rb') as wf:
                 sr = wf.getframerate()
-                n_frames = wf.getnframes()
-                raw = wf.readframes(n_frames)
-                sw = wf.getsampwidth()
-
-            if sw == 2:
-                samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-            elif sw == 1:
-                samples = np.frombuffer(raw, dtype=np.uint8).astype(np.float32) / 128.0 - 1.0
-            else:
-                samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-
-            # Compute RMS envelope at 100 Hz
-            window_size = sr // 100  # 100 samples per second
-            n_windows = int(duration * 100)
-            envelope = []
-
-            for i in range(n_windows):
-                start = i * window_size
-                end = min(start + window_size, len(samples))
-                if start >= len(samples):
-                    envelope.append(0.0)
-                else:
-                    chunk = samples[start:end]
-                    rms = np.sqrt(np.mean(chunk ** 2))
-                    envelope.append(float(rms))
-
-            return envelope
-
-        except Exception as e:
-            logger.warning(f"Voice analysis failed: {e}")
-            return [0.1] * int(duration * 100)
+                raw = wf.readframes(wf.getnframes())
+            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            reduced = (samples * 0.15 * 32767).astype(np.int16)
+            with wave.open(output_path, 'wb') as out:
+                out.setnchannels(1)
+                out.setsampwidth(2)
+                out.setframerate(sr)
+                out.writeframes(reduced.tobytes())
 
     async def _generate_seo(self, topic: str, script: str) -> Dict:
         """Generate SEO metadata for YouTube."""
