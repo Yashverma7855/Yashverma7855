@@ -4,8 +4,8 @@ const nextConfig = {
     unoptimized: true,
   },
   experimental: {
-    // Remove if not using Server Components
     serverComponentsExternalPackages: ['mongodb'],
+    instrumentationHook: true,
   },
   webpack(config, { dev }) {
     if (dev) {
@@ -77,6 +77,16 @@ const nextConfig = {
       {
         source: '/api/backend/suggest-topics',
         destination: 'http://localhost:8001/api/suggest-topics',
+      },
+      // Voices list
+      {
+        source: '/api/backend/voices',
+        destination: 'http://localhost:8001/api/voices',
+      },
+      // Hypernatural status
+      {
+        source: '/api/backend/hypernatural/status',
+        destination: 'http://localhost:8001/api/hypernatural/status',
       },
     ];
   },

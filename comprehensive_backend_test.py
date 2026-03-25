@@ -14,7 +14,7 @@ import tempfile
 
 # Test Configuration  
 FASTAPI_BASE_URL = "http://localhost:8001"
-EXTERNAL_BASE_URL = "https://cat-raccoon-ai.preview.emergentagent.com"
+EXTERNAL_BASE_URL = "https://automation-hub-198.preview.emergentagent.com"
 
 # Test video ID from review request
 COMPLETED_VIDEO_ID = "f3be0dd2-7463-4359-affe-6d54f3b16dd6"
@@ -473,7 +473,7 @@ class ComprehensiveAPITester:
         print("=" * 80)
         print("Testing all endpoints mentioned in the review request:")
         print("- FastAPI backend (http://localhost:8001)")
-        print("- Next.js proxy routes (https://cat-raccoon-ai.preview.emergentagent.com)")
+        print("- Next.js proxy routes (https://automation-hub-198.preview.emergentagent.com)")
         print("- Database: Supabase (PostgreSQL)")
         print("- NEW SEO endpoints testing")
         print()

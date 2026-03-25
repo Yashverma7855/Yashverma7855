@@ -16,7 +16,7 @@ class BackendTester:
         self.fastapi_base = "http://localhost:8001"
         self.nextjs_base = "http://localhost:3000"
         # Use external URL from .env for testing
-        self.external_base = "https://cat-raccoon-ai.preview.emergentagent.com"
+        self.external_base = "https://automation-hub-198.preview.emergentagent.com"
         self.test_results = []
         self.created_video_ids = []
         self.created_series_ids = []

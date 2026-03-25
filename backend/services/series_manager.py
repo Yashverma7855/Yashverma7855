@@ -42,8 +42,8 @@ class SeriesManager:
         except Exception as e:
             logger.error(f"❌ Could not save series: {e}")
 
-    def create_series(self, name: str, topic_niche: str, schedule: str = "3_per_week",
-                      voice: str = "aditya", custom_prompt: str = "",
+    def create_series(self, name: str, topic_niche: str, schedule: str = "daily",
+                      voice: str = "shubh", master_prompt: str = "",
                       video_style: str = "faceless") -> Dict:
         """Create a new video series."""
         series_id = str(uuid.uuid4())
@@ -53,7 +53,7 @@ class SeriesManager:
             "topic_niche": topic_niche,
             "schedule": schedule,
             "voice": voice,
-            "custom_prompt": custom_prompt,
+            "master_prompt": master_prompt,
             "video_style": video_style,
             "status": "active",
             "total_videos": 0,
@@ -82,7 +82,7 @@ class SeriesManager:
         if series_id not in self.series:
             return None
         # Only allow updating specific fields
-        allowed = {"name", "topic_niche", "schedule", "voice", "custom_prompt",
+        allowed = {"name", "topic_niche", "schedule", "voice", "master_prompt",
                     "video_style", "status"}
         for k, v in updates.items():
             if k in allowed:
