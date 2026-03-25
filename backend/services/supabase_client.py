@@ -48,7 +48,7 @@ class SupabaseClient:
             return result.data[0] if result.data else None
         except Exception as e:
             logger.error(f"Error getting video: {e}")
-            raise
+            return None
     
     async def check_duplicate_topic(self, topic: str) -> List[Dict[str, Any]]:
         """Check if a video with similar topic already exists."""
@@ -77,7 +77,7 @@ class SupabaseClient:
             logger.info(f"Deleted video record: {video_id}")
         except Exception as e:
             logger.error(f"Error deleting video: {e}")
-            raise
+            pass
     
     async def store_youtube_credentials(self, credentials: Dict[str, Any]) -> None:
         """Store YouTube OAuth credentials."""
