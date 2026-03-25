@@ -43,7 +43,7 @@ Logic Lab is a desktop-based YouTube automation powerhouse that generates 60-sec
 - Schedule: daily, 3_per_week, weekly, 2_per_day
 - Voice Selection: Per-series voice setting
 
-## Completed Features (Phase 1 + Phase 2)
+## Completed Features (Phase 1 + Phase 2 + Phase 3)
 - [x] FastAPI backend with all endpoints
 - [x] Auto-start mechanism (instrumentation.js + start_backend.sh)
 - [x] Hypernatural.ai video generation
@@ -57,8 +57,14 @@ Logic Lab is a desktop-based YouTube automation powerhouse that generates 60-sec
 - [x] **YouTube OAuth bridge** — OAuth 2.0 flow, token persistence, upload as Unlisted
 - [x] **Series Master Prompt UI** — large text area for defining series personality/persona
 - [x] **Video SEO API** — AI-generated Hindi titles, descriptions, and tags
+- [x] **Auto-Pilot Scheduler** — APScheduler-based background generator, start/stop/trigger controls
+- [x] **Schedule UI Tab** — shows upcoming runs, activity log, engine status, manual trigger
+- [x] **macOS Desktop Packaging** — Nextron structure with background.js, sidecar.js, tray.js
+- [x] **System Tray Icon** — menu bar status (Idle/Generating/Ready)
+- [x] **Native Notifications** — macOS alerts for video ready, upload success, credits low, failures
+- [x] **Build Instructions** — complete BUILD_INSTRUCTIONS.md for .dmg generation
 
-## Upcoming Features
-- [ ] Auto-Pilot background scheduler (daily video generation)
-- [ ] macOS Desktop packaging (Nextron)
-- [ ] System tray icon for progress
+## Remaining / Future
+- [ ] User should test YouTube OAuth flow on their Mac
+- [ ] User should run `yarn build:mac` to generate .dmg
+- [ ] Background music library expansion (more Lo-Fi/Ambient tracks)
